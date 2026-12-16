@@ -35,7 +35,7 @@ const Dictate = (() => {
     showPill("Finishing…");
     A.dictateStop();
     clearTimeout(endTimer);
-    endTimer = setTimeout(finish, 4000);          // (in case the last words never come)
+    endTimer = setTimeout(finish, 7000);          // (in case the last words never come)
   }
   function finish() {
     clearTimeout(endTimer);
@@ -43,14 +43,24 @@ const Dictate = (() => {
     cur = null;
     showPill("");
     if (!c) return;
+    if (c.part) addFinal(c, c.part);              // a phrase still being heard when it ended: keep its words
     c.btn?.classList.remove("rec");
     c.onEnd && c.onEnd(c.heard.trim());
   }
 
+  function addFinal(c, text) {
+    c.part = "";
+    text = (text || "").trim();
+    if (!text) return;
+    c.heard = join(c.heard, c.heard || c.capFirst === false ? text : cap(text));
+    c.onText && c.onText(c.heard, true);
+  }
+
   function handle(m) {
+    if (m.type === "mode") { Dictate.mode = m.text; return; }        // (which recognizer: on-device/online, segmented)
     if (!cur) return;
-    if (m.type === "partial") cur.onText && cur.onText(join(cur.heard, m.text), false);
-    else if (m.type === "final") { cur.heard = join(cur.heard, cur.heard || cur.capFirst === false ? m.text : cap(m.text)); cur.onText && cur.onText(cur.heard, true); }
+    if (m.type === "partial") { cur.part = m.text; cur.onText && cur.onText(join(cur.heard, m.text), false); }
+    else if (m.type === "final") addFinal(cur, m.text);
     else if (m.type === "level") pill && pill.style.setProperty("--lv", m.text);
     else if (m.type === "state") {
       if (m.text === "off") finish();
@@ -91,5 +101,5 @@ const Dictate = (() => {
   window.Native.dictation = handle;
   // no long-press menus or text selection on the dictation buttons
   document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(".mic, #qNote")) e.preventDefault(); });
-  return { begin, end, press, intoBox, get active() { return !!cur; } };
+  return { begin, end, press, intoBox, mode: "", get active() { return !!cur; } };
 })();

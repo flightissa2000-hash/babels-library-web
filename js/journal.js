@@ -15,7 +15,7 @@ const Journal = (() => {
   /* three pages: Now (what you're in the middle of, with one-tap buttons), Log (everything, with the filters) and
      Write (the writing notebook and quick notes). Now and Log are the review journal; Write is the writing notebook. */
   let PAGE = load("jpage.json", null) || (load("jbook.json", "reviews") === "writing" ? "write" : "now");
-  if (!["now", "log", "write"].includes(PAGE)) PAGE = "now";
+  if (!["now", "log", "write", "read"].includes(PAGE)) PAGE = "now";
   const setPage = (p) => { PAGE = p; store("jpage.json", PAGE); };
   const W = () => PAGE === "write";
   let scoring = null;     // (Now) the card whose score chips are open
@@ -86,7 +86,7 @@ const Journal = (() => {
       ${sc != null ? `<span class="jx jx-holes">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<i class="${n <= sc ? "on" : ""}"></i>`).join("")}</span>` : ""}
       <span class="jx jx-admit">${esc({ movie: "Admit one", show: "Admit one · series", game: "1 token", book: "Library slip", other: "Note" }[l.kind] || "Slip")} · No. ${xNo(l.title)}</span>`;
   }
-  const seg = () => `<div class="seg j-books j-pages">${[["now", "◐ Now"], ["log", "📔 Log"], ["write", "✍ Write"]].map(([k, n]) => `<button data-jpage="${k}" class="${PAGE === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const seg = () => `<div class="seg j-books j-pages">${[["now", "◐ Now"], ["log", "📔 Log"], ["write", "✍ Write"], ["read", "📰 Read"]].map(([k, n]) => `<button data-jpage="${k}" class="${PAGE === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
 
   /* Now: what you're reading, watching or playing, and what's up next, as big cards with the buttons you use most */
   function nowCard(l) {
@@ -130,8 +130,31 @@ const Journal = (() => {
       <p class="hint jn-tip">Everything else (finished, on hold, dropped) and the filters are on the Log page.</p></div>`;
   }
 
+  /* Read: every Broadcast Desk story you marked ✓ Finished, as its title and the link to the original (the
+     computer keeps the list; the last copy is kept here for when it can't be reached) */
+  let arts = load("bc-journal.json", null);
+  async function renderRead(v) {
+    const paint = () => {
+      if (PAGE !== "read" || S.tab !== "journal") return;
+      let html = "", cur = "";
+      for (const a of arts || []) {
+        const m = new Date((a.at || 0) * 1000).toLocaleDateString([], { month: "long", year: "numeric" });
+        if (m !== cur) { html += `${cur ? "</div>" : ""}<h3 class="j-month">${esc(m)}</h3><div class="list ja-list">`; cur = m; }
+        let host = ""; try { host = new URL(a.link).hostname.replace(/^www\./, ""); } catch (e) {}
+        html += `<div class="ja-row"><button class="ja-t" data-go-url="${esc(a.link)}"><b>${esc(a.title)}</b><small>${esc(a.source || host)} · finished ${esc(new Date((a.at || 0) * 1000).toLocaleDateString([], { day: "numeric", month: "short" }))}</small></button><button class="ja-rm" data-ja-rm="${esc(a.key)}" aria-label="Take it out of the journal">✕</button></div>`;
+      }
+      if (cur) html += "</div>";
+      v.innerHTML = `<div class="jv ja">${seg()}<div class="jn-sum"><span><b>${(arts || []).length}</b> articles read</span></div>
+        ${html || `<p class="empty">${arts ? "Nothing here yet." : "Getting the list from your computer…"} Mark a story ✓ Finished on its card in the Broadcast Desk, or at the end of the story, and it's written in here with a link back to it.</p>`}</div>`;
+    };
+    paint();
+    try { arts = (await api("GET", "/sync/broadcast/journal")).articles || []; store("bc-journal.json", arts); paint(); }
+    catch (e) { if (!arts) { arts = []; paint(); } }
+  }
+
   function render(v) {
     if (PAGE === "now") return renderNow(v);
+    if (PAGE === "read") return renderRead(v);
     const words = S.jq.toLowerCase().split(/\s+/).filter(Boolean);
     const kinds = KIND_ORDER.filter((k) => S.log.some((l) => inBook(l) && inJournal(l) && l.kind === k));
     if (!W() && S.jkind !== "all" && !kinds.includes(S.jkind)) S.jkind = "all";
@@ -473,6 +496,14 @@ const Journal = (() => {
     if (Dictate.active && t.closest("#jAdd, #qAdd, [data-jsave], [data-jcancel], [data-qsave], [data-close]")) Dictate.end();     // done with that box
     const js = t.closest("[data-jstatus]"); if (js) { S.jstatus = js.dataset.jstatus; S.limit = 60; return window.render(); }
     const jk = t.closest("[data-jkind]"); if (jk) { S.jkind = jk.dataset.jkind; S.limit = 60; return window.render(); }
+    const jr = t.closest("[data-ja-rm]");
+    if (jr) {
+      const k = jr.dataset.jaRm;
+      api("POST", "/sync/broadcast/journal/remove", { key: k }).then(() => {
+        arts = (arts || []).filter((a) => a.key !== k); store("bc-journal.json", arts); toast("Taken out of the journal"); window.render();
+      }, (err) => toast(err.message));
+      return;
+    }
     const jp = t.closest("[data-jpage]"); if (jp) { setPage(jp.dataset.jpage); scoring = null; S.jq = ""; S.limit = 60; $("#view").scrollTop = 0; return window.render(); }
     // (Now) the one-tap buttons on a card
     const qa = t.closest("[data-jq]");

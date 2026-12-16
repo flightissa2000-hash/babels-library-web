@@ -1832,7 +1832,7 @@ html[data-g-tab=news] #view .ct-mast h1,html[data-g-tab=catalogue] #view .ct-mas
 [data-theme=eink] .ao-recent>i{background:#000;color:#fff}
 
 /* ---------------------------------------------------------------- the journal: Now / Log / Write */
-.j-pages{display:grid;grid-template-columns:repeat(3,1fr)}
+.j-pages{display:grid;grid-template-columns:repeat(4,1fr)}
 .jn-sum{display:flex;gap:6px;margin:4px 0 6px}
 .jn-sum span{flex:1;padding:8px 6px;border:var(--btn-border,2px solid var(--line));border-radius:var(--radius-sm,10px);background:var(--surface);text-align:center;font-size:.74rem;color:var(--ink-soft);line-height:1.2}
 .jn-sum b{display:block;font:var(--display-weight,700) 1.35rem/1.1 var(--font-display);color:var(--ink)}
@@ -2147,6 +2147,8 @@ html[data-g-tab=news] .ph-search .btn.primary{background:#5b3fa8;border-color:#5
 .top-gap{flex:1}
 .top .clock{font-size:.95rem;text-shadow:0 1px 3px color-mix(in srgb,var(--bg) 80%,transparent),0 0 10px color-mix(in srgb,var(--bg) 60%,transparent)}
 .top .brand-mark{width:18px;height:18px}
+.top .sync-pill.tight{padding:3px 5px;gap:4px;font-size:.62rem;max-width:none}.top .sync-pill.tight i{width:8px;height:8px}
+.top .sync-pill{min-width:28px;min-height:26px;justify-content:center}.top .sync-pill span[hidden]{display:none}
 .top .sync-pill{backdrop-filter:none;background:color-mix(in srgb,var(--bg) 55%,transparent);box-shadow:0 1px 6px rgba(0,0,0,.18)}
 [data-nav=folders] .top{right:48px;margin-right:0}
 .tabs-off[data-nav=folders] .top{right:0}
@@ -2163,6 +2165,8 @@ html[data-g-tab=catalogue] .top .sync-pill,html[data-g-tab=news] .top .sync-pill
 .qp-head span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}
 .qp-head b{font-size:1.05rem}.qp-head small{color:var(--ink-soft);font-size:.8rem}
 .qp-close{width:36px;height:36px;border-radius:50%;border:0;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}
+.qp-tile.wide{grid-column:1/-1;flex-direction:row;justify-content:center;gap:10px}
+.qp-tile{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .qp-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .qp-tile{display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 4px;border:var(--btn-border,2px solid var(--line));border-radius:16px;background:var(--bg);color:var(--ink);min-width:0}
 .qp-tile i{font-style:normal;font-size:1.25rem}
@@ -2322,3 +2326,138 @@ body.has-ab .dl-pill{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 .ink-sheet .ink-note details{margin-top:6px}
 .ink-sheet .ink-note summary{font-size:.9rem;opacity:.85;padding:4px 0}
 .ink-sheet .ink-head{margin:16px 0 6px}
+
+/* ---------- the Broadcast Desk (js/broadcast.js): the Newsstand's third page ---------- */
+.bc-card{padding:0;gap:0;overflow:hidden}
+.bc-card .bc-hit{display:flex;flex-direction:column;gap:4px;padding:10px;border:0;background:none;color:inherit;text-align:left;font:inherit;width:100%}
+.bc-card .bc-hit .nz-pic{position:relative;margin:-10px -10px 4px}
+.bc-card.vid .nz-pic img{aspect-ratio:16/9}
+.bc-card.pending{opacity:.6}
+.bc-card.leaving .nz-pic img{filter:sepia(.55) saturate(.8)}
+.bc-card.leaving{border-color:#b3261e;border-style:dashed}
+.bc-dur{position:absolute;right:6px;bottom:6px;padding:1px 6px;background:rgba(0,0,0,.78);color:#fff;font:700 .7rem sans-serif;font-style:normal;border-radius:3px}
+.bc-prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.4)}.bc-prog b{display:block;height:100%;background:var(--accent)}
+.bc-seen{position:absolute;left:6px;top:6px;padding:0 6px;background:rgba(0,0,0,.72);color:#fff;font:700 .72rem sans-serif;font-style:normal;border-radius:3px}
+.bc-tags{display:flex;flex-wrap:wrap;gap:4px}
+.bc-tag{padding:1px 7px;border:1px solid var(--ink);border-radius:999px;font:800 .6rem sans-serif;letter-spacing:.05em;text-transform:uppercase}
+.bc-tag.kept{background:var(--ink);color:var(--surface)}
+.bc-tag.soon{background:#b3261e;border-color:#b3261e;color:#fff}
+.bc-tag.err{border-color:#b3261e;color:#b3261e}
+.bc-tag.on{animation:bc-pulse 1.2s infinite}@keyframes bc-pulse{50%{opacity:.3}}
+.bc-acts{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:0 10px 10px}
+.bc-acts .btn.on{background:var(--ink);color:var(--surface)}
+.bc-here{font:700 .78rem sans-serif;color:var(--ink-soft);flex:1}
+.bc-acts [data-bc-get]{flex:1}
+.bc-row h2{display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap}
+.bc-row h2 small{flex-basis:100%}
+.bc-name{flex:1}
+.bc-gear{border:0;background:none;font-size:1.1rem;color:var(--ink);padding:0 4px}
+.bc-err{margin:4px 0 8px;padding:6px 10px;border-left:4px solid #b3261e;background:rgba(179,38,30,.08);font:.85rem Georgia,serif}
+.bc-busy{font-size:.8rem}
+.bc-add,.bc-edit{margin:0 0 14px;display:grid;gap:8px}
+.bc-add h3{margin:0}
+.bc-look{display:flex;gap:6px}.bc-look input{flex:1;min-width:0}
+.bc-found{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px dashed var(--ink);border-radius:var(--radius-sm,10px)}
+.bc-found small{color:var(--ink-soft);font-size:.78rem}
+.bc-type{font:800 .6rem sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.bc-f{display:flex;align-items:center;gap:8px;font-size:.9rem}.bc-f>span{min-width:58px;font-weight:700}
+.bc-f select{flex:1}
+.bc-nn input{width:60px}
+.bc-f:has(option[value=latest]:checked) .bc-nn{opacity:1}.bc-nn{opacity:.4}
+.bc-ck{font-size:.85rem}
+.bc-sgh{margin:6px 0 2px;font:700 .72rem sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.bc-chips{display:flex;flex-wrap:wrap;gap:5px}
+.bc-chip{padding:4px 10px;border:1px solid var(--ink);border-radius:999px;background:var(--surface);color:var(--ink);font:.8rem Georgia,serif}
+.bc-chip:disabled{opacity:.5}
+/* the Broadcast Desk on the Gazette's paper (render() gives it data-g-tab=news): stamps, paper buttons, ink rules */
+html[data-g-tab=news] .bc-row h2{flex-direction:row;flex-wrap:wrap;align-items:flex-end}
+html[data-g-tab=news] .bc-gear{color:#2a2118}
+html[data-g-tab=news] .bc-card .bc-hit{color:#2a2118;align-items:stretch}
+html[data-g-tab=news] .bc-card.leaving{border:2px dashed #c4301c}
+html[data-g-tab=news] .bc-prog b{background:#c4301c}
+html[data-g-tab=news] .bc-tag{border:2px solid #2a2118;border-radius:2px;background:none;color:#2a2118;font:400 .62rem Anton,Impact,sans-serif;letter-spacing:.08em;transform:rotate(-2deg)}
+html[data-g-tab=news] .bc-tag.kept{background:#2a2118;color:#f2c14e}
+html[data-g-tab=news] .bc-tag.soon{background:none;border-color:#c4301c;color:#c4301c}
+html[data-g-tab=news] .bc-tag.err{border-color:#c4301c;color:#c4301c}
+html[data-g-tab=news] .bc-acts .btn{border:2px solid #2a2118;border-radius:3px;background:#fffdf6;color:#2a2118;box-shadow:2px 2px 0 #2a2118;font:400 .78rem Anton,Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+html[data-g-tab=news] .bc-acts .btn.on{background:#2a2118;color:#f2c14e}
+html[data-g-tab=news] .bc-acts .btn.bc-done.on{background:#2f7a3a;border-color:#2f7a3a;color:#fff;box-shadow:2px 2px 0 #2a2118}
+html[data-g-tab=news] .bc-acts .btn.bc-del{border-color:#c4301c;color:#c4301c}
+html[data-g-tab=news] .bc-here{font:italic .8rem "IM Fell English",serif;color:#5a4630}
+html[data-g-tab=news] .bc-add,html[data-g-tab=news] .bc-edit{padding:10px 12px;border:2px dashed #7a6345;border-radius:4px;background:rgba(255,253,246,.7);color:#2a2118;box-shadow:none}
+html[data-g-tab=news] .bc-add h3{font:400 1.15rem Anton,Impact,sans-serif;letter-spacing:.03em;text-transform:uppercase;color:#2a2118}
+html[data-g-tab=news] .bc-add .hint{font:italic .85rem "IM Fell English",serif;color:#5a4630}
+html[data-g-tab=news] :is(.bc-add,.bc-edit) :is(input:not([type=checkbox]),select){border:2px solid #2a2118;border-radius:3px;background:#fffdf6;color:#2a2118;font:.9rem "Archivo Narrow",sans-serif}
+html[data-g-tab=news] :is(.bc-add,.bc-edit) .bc-f>span{font:400 .8rem Anton,Impact,sans-serif;letter-spacing:.05em;text-transform:uppercase}
+html[data-g-tab=news] :is(.bc-add,.bc-edit) .btn{border:2px solid #2a2118;border-radius:3px;background:#fffdf6;color:#2a2118;box-shadow:2px 2px 0 #2a2118;font:400 .85rem Anton,Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+html[data-g-tab=news] :is(.bc-add,.bc-edit) .btn.primary{background:#c4301c;border-color:#2a2118;color:#fff}
+html[data-g-tab=news] :is(.bc-add,.bc-edit) .btn.danger{color:#c4301c;border-color:#c4301c}
+html[data-g-tab=news] .bc-found{border:2px solid #2a2118;border-radius:2px;background:#fffdf6}
+html[data-g-tab=news] .bc-found b{font:700 1rem "Libre Baskerville",Georgia,serif}
+html[data-g-tab=news] .bc-type{color:#c4301c}
+html[data-g-tab=news] .bc-sgh{font:400 .8rem Anton,Impact,sans-serif;letter-spacing:.06em;color:#b02a17}
+html[data-g-tab=news] .bc-chip{border:2px solid #2a2118;border-radius:3px;background:#fffdf6;color:#2a2118;font:700 .8rem "Archivo Narrow",sans-serif}
+html[data-g-tab=news] .bc-err{border-left-color:#c4301c;background:rgba(196,48,28,.08);font:italic .85rem "IM Fell English",serif;color:#2a2118}
+[data-theme=eink] .bc-acts .btn.bc-done.on{background:#000;color:#fff}
+/* the Journal's Read page: Broadcast Desk stories you finished, as titles that open the original */
+[data-jstyle=tickets] .j-pages button:nth-child(4){background:#d4e4f2;color:#1f4f7a}
+[data-jstyle=tickets] .j-pages button{font-size:.85rem;padding:10px 2px}
+.ja-list{display:flex;flex-direction:column;gap:6px}
+.ja-row{display:flex;align-items:center;gap:4px;padding:8px 6px 8px 12px;border:var(--btn-border,1px solid var(--line));border-radius:var(--radius-sm,10px);background:var(--surface)}
+.ja-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;border:0;background:none;color:var(--ink);text-align:left;font:inherit;padding:0}
+.ja-t b{font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ja-t small{color:var(--ink-soft);font-size:.78rem}
+.ja-rm{flex:none;width:34px;height:34px;border:0;background:none;color:var(--ink-soft);font-size:1rem}
+[data-jstyle=tickets] .ja-row{border:0;border-left:4px dashed #1f4f7a;border-radius:4px;background:#fbf6ea;color:#2a2118}
+[data-jstyle=tickets] .ja-t{color:#2a2118}
+[data-jstyle=tickets] .ja-t b{font-family:"Libre Baskerville",Georgia,serif}
+/* ✓ Finished at the end of a Broadcast Desk story */
+.bc-rend{margin:26px 0 12px;text-align:center}
+.bc-rend .btn{padding:10px 22px}
+.bc-rend .btn.on,.nz-rbtns .btn.on{background:#2f7a3a;border-color:#2f7a3a;color:#fff}
+[data-jstyle=tickets] .ja-t small{color:#7a6345}
+/* ✓ on a Gazette card: mark the story finished (the Journal's 📰 Read) */
+.nz-card{position:relative}
+.nz-fin{position:absolute;top:6px;right:6px;z-index:2;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;border:1.5px solid #2a2118;background:#fffdf6;color:#2a2118;font:700 .9rem/1 system-ui,sans-serif;opacity:.7}
+.nz-fin.on{opacity:1;background:#2f7a3a;border-color:#2f7a3a;color:#fff}
+.nz-card:not(.noimg) .nz-fin{box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.nz-card.noimg b,.nz-card:not(:has(.nz-pic)) b{padding-right:30px}
+.nz-card{align-items:stretch}.nz-card .nz-kind,.nz-card small{align-self:flex-start}
+
+/* ---- the Broadcast Desk: every card the same size, however many a source has; and the Off Air shelf */
+.bc-row .nz-strip{align-items:stretch}
+.nz-card.bc-card{width:250px;max-width:78%;display:flex;flex-direction:column}
+.bc-card .bc-hit{flex:1}
+.bc-card .bc-hit .nz-pic,.bc-card.vid .bc-hit .nz-pic{overflow:hidden;aspect-ratio:16/9;background:#e6dfcc}
+.bc-card .bc-hit .nz-pic img,.bc-card.vid .bc-hit .nz-pic img{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover}
+.bc-blank{position:absolute;inset:0;display:grid;place-items:center;padding:10px 12px;overflow:hidden;color:#2a2118;background:repeating-linear-gradient(0deg,transparent 0 19px,rgba(42,33,24,.1) 19px 20px),#efe6cf}
+.bc-blank q{quotes:none;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font:italic .8rem/1.3 Georgia,serif}
+.bc-blank i{font:400 3rem/1 Anton,Impact,sans-serif;opacity:.3}
+.nz-card.bc-card .bc-hit b{padding-right:0;-webkit-line-clamp:3;min-height:3.66em}
+.bc-tvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:24px 10px;padding:20px 0 12px}
+.bc-tv{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:center}
+.bc-tv::before{content:"";position:absolute;top:-15px;left:50%;width:30px;height:16px;margin-left:-15px;background:linear-gradient(62deg,transparent 46%,#2a2118 46% 54%,transparent 54%) right/50% 100% no-repeat,linear-gradient(-62deg,transparent 46%,#2a2118 46% 54%,transparent 54%) left/50% 100% no-repeat}
+.bc-scr{position:relative;box-sizing:border-box;display:grid;place-items:center;width:96px;height:70px;margin-bottom:11px;border:6px solid #6d4a2e;border-right-width:18px;border-radius:11px;background:#2b2925;box-shadow:inset 0 0 0 2px #2a2118,0 0 0 1.5px #2a2118,0 11px 0 -6px #2a2118}
+.bc-scr b{color:#8b8577;font:400 1.7rem/1 Anton,Impact,sans-serif}
+.bc-scr img{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:cover;border-radius:5px;filter:grayscale(1) brightness(.62) contrast(.9)}
+.bc-scr::before{content:"";position:absolute;z-index:1;inset:2px;border-radius:5px;background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px)}
+.bc-scr::after{content:"";position:absolute;right:-13px;top:10px;width:8px;height:8px;border-radius:50%;background:#e9dcb8;box-shadow:0 14px 0 #e9dcb8,0 28px 0 -1px #c4301c}
+.bc-tv.on .bc-scr{border-color:#c4301c}.bc-tv.on .bc-scr img{filter:none}
+.bc-tvn{max-width:100%;font:700 .76rem/1.2 "Libre Baskerville",Georgia,serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.bc-tv small{font:italic .72rem Georgia,serif;opacity:.75}
+.bc-tv.err small{color:#c4301c;opacity:1}
+.bc-edh{margin:14px 0 6px;font:700 1rem "Libre Baskerville",Georgia,serif}
+/* ---- the video player's controls: one set, shown and hidden together */
+.r-stage:has(.v-box)~.r-foot{display:none}
+.r-stage:has(.v-box){-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.v-ctl{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:34px 14px calc(40px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;transition:opacity .2s}
+.reader.calm .v-ctl{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.v-ctl .v-skips{position:static;padding:0 0 8px;opacity:1}
+.v-play{width:56px;height:56px;margin:0 4px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.6);color:#fff;font:800 1.15rem/1 sans-serif}
+.v-line{display:flex;align-items:center;gap:10px}
+.v-t{font:700 .78rem var(--font-ui,sans-serif);font-variant-numeric:tabular-nums;min-width:38px;text-align:center}
+.v-line input[type=range]{touch-action:none;flex:1;min-width:0;height:34px;margin:0;padding:0;border:0;background:none;box-shadow:none;-webkit-appearance:none;appearance:none}
+.v-line input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#fff var(--p,0%),rgba(255,255,255,.35) var(--p,0%))}
+.v-line input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6.5px;border:0;border-radius:50%;background:#fff}
+.v-rate{min-width:46px;padding:7px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.55);color:#fff;font:800 .78rem var(--font-ui,sans-serif)}
+@media (max-width:420px){.v-ctl .v-skips{gap:4px}.v-ctl .v-skip{min-width:42px;padding:8px 5px;font-size:.78rem}}

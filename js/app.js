@@ -611,6 +611,8 @@ function merge(d, made = {}) {
   }
   for (const a of d.annotations || []) S.anns[a.id] = a;
   for (const x of d.deleted || []) {
+    // a Broadcast Desk video the computer has removed (its time was up) leaves the phone too
+    if (x.kind === "item" && S.items[x.ref_id] && S.items[x.ref_id].kind === "broadcast" && A && S.files[fileName(S.items[x.ref_id])]) { try { removeFile(S.items[x.ref_id]); } catch (e) {} }
     if (x.kind === "item") delete S.items[x.ref_id];
     if (x.kind === "annotation") delete S.anns[x.ref_id];
   }
@@ -845,14 +847,15 @@ function row(it) {
 /* ---------------------------------------------------------------- screens */
 function setTab(t) {
   // the Newsstand: the News and the catalogue share one tab (the masthead's last word swaps them); it opens on the one you had
-  if (t === "press") t = S.press === "news" ? "news" : "catalogue";
-  if (t === "news" || t === "catalogue") { if (S.press !== t) { S.press = t; saveState(); } }
+  // (three pages: the catalogue → the Gazette → the Broadcast Desk → the catalogue)
+  if (t === "press") t = ["news", "broadcast"].includes(S.press) ? S.press : "catalogue";
+  if (t === "news" || t === "catalogue" || t === "broadcast") { if (S.press !== t) { S.press = t; saveState(); } }
   if (t !== "browser" && A && A.browserHide) { A.browserHide(); document.documentElement.classList.remove("bw-on"); }      // (the browser's page waits, out of sight)
   if (t !== "mail" && A && A.widgetsHide) A.widgetsHide();       // (the Mail tab's widgets are put out of sight)
   S.tab = t; S.limit = 60;
   // a sheet left open (a News story, an item) would sit over the tabs and the browser: another tab closes it
   if (!$("#sheet").hidden) { $("#sheet").hidden = true; Journal.close(); }
-  const navT = t === "news" || t === "catalogue" ? "press" : t;
+  const navT = t === "news" || t === "catalogue" || t === "broadcast" ? "press" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === navT));
   const ic = $(`#tabs [data-tab="${navT}"] b`);
   if (ic) $("#navNubIc").textContent = ic.textContent;     // the open tab's icon on the nub, so you know where you are
@@ -862,9 +865,10 @@ function setTab(t) {
 function render() {
   if (window.Widget) Widget.update();       // (the home-screen widget, when what it shows changed)
   // (the Galaxy theme's photo for each tab; not data-tab / data-area, which taps are matched against)
-  document.documentElement.dataset.gTab = S.tab; document.documentElement.dataset.gArea = S.area || "books";
+  // (the Broadcast Desk is printed on the Gazette's paper)
+  document.documentElement.dataset.gTab = S.tab === "broadcast" ? "news" : S.tab; document.documentElement.dataset.gArea = S.area || "books";
   const v = $("#view");
-  const items = Object.values(S.items).filter((i) => !isCopy(i));
+  const items = Object.values(S.items).filter((i) => !isCopy(i) && i.kind !== "broadcast");      // (the Broadcast Desk's videos: only on its page)
   if (S.tab === "apps" && window.AddOns) return AddOns.render(v);      // (your apps open whether or not a computer is paired)
   if (S.tab === "mail" && window.MailTab) return MailTab.render(v);       // (so does your mail)
   if (!S.conn.token && S.tab !== "settings") {
@@ -878,6 +882,7 @@ function render() {
   if (S.tab === "browser") return renderBrowser(v);
   if (S.tab === "catalogue") return Catalogue.render(v);
   if (S.tab === "news") return NewsTab.render(v);
+  if (S.tab === "broadcast") return BroadcastTab.render(v);
   if (S.tab === "mail" && window.MailTab) return MailTab.render(v);
   if (S.tab === "phone") return renderPhone(v, items);
   return renderSettings(v);
@@ -1699,8 +1704,18 @@ function paintPill() {
   const txt = !S.conn.token ? "Not paired" : S.syncing ? "Syncing…" : S.syncError === "offline" ? "Computer offline" : S.syncError ? "Sync problem"
     : S.lastSync ? `${S.route === "remote" ? "Away · " : ""}Synced ${ago(S.lastSync)}` : "Not synced yet";
   p.className = "sync-pill " + (S.syncing ? "busy" : !S.conn.token || S.syncError ? "off" : "ok");
-  p.querySelector("span").textContent = txt;
+  p.title = txt;
+  p.setAttribute("aria-label", txt);
+  // left of a camera hole in the middle of the top edge: the whole wording if it fits, else a short one, else the dot
+  const sp = p.querySelector("span"), cut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cut")) || 0;
+  const short = !S.conn.token ? "Pair" : S.syncing ? "Sync…" : S.syncError === "offline" ? "No PC" : S.syncError ? "Error" : S.lastSync ? ago(S.lastSync).replace(" ago", "").replace("just ", "") : "";
+  const r = p.getBoundingClientRect(), tight = cut > 0 && innerHeight > innerWidth && r.left < innerWidth / 2;
+  const fits = (t) => { sp.textContent = t; sp.hidden = !t; const b = p.getBoundingClientRect(); return b.right <= innerWidth / 2 - 20 && sp.scrollWidth <= sp.clientWidth + 1; };
+  p.classList.toggle("tight", tight);
+  if (!tight) { sp.hidden = false; sp.textContent = txt; }
+  else if (!fits(txt) && !fits(short)) fits("");
 }
+addEventListener("resize", () => paintPill());
 setInterval(paintPill, 30000);
 
 /* ---------------------------------------------------------------- settings and pairing */

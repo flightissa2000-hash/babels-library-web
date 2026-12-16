@@ -7,6 +7,7 @@
 Object.assign(window.Reader, (() => {
   let R = null;            // the open item and its reader
   const AUDIO = /^(mp3|flac|m4a|aac|ogg|opus|wav)$/i, VIDEO = /^(mp4|m4v|webm|mov|mkv)$/i, COMIC = /^(cbz|cbr|cb7|cbt)$/i;
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const HLV = { yellow: "--hl-yellow", green: "--hl-green", blue: "--hl-blue", pink: "--hl-pink" };
   const HLF = { yellow: "#ffe36e", green: "#9be58d", blue: "#8cc8ff", pink: "#ff9ccf" };
   const hl = (c) => getComputedStyle(document.documentElement).getPropertyValue(HLV[c] || HLV.yellow).trim() || HLF[c] || HLF.yellow;
@@ -1421,8 +1422,9 @@ Object.assign(window.Reader, (() => {
     const st = shell(it, "video");
     $("#reader").classList.add("calm");
     const skip = (s) => `<button class="v-skip" data-vskip="${s}">${s < 0 ? `↺ ${-s}` : `${s} ↻`}</button>`;
-    st.innerHTML = `<div class="v-box"><video class="r-media" controls playsinline autoplay preload="metadata"></video><span class="v-flash" id="vFlash"></span></div>
-      <div class="v-skips">${[-30, -10, -5].map(skip).join("")}<span class="v-gap"></span>${[5, 10, 30].map(skip).join("")}</div>`;
+    st.innerHTML = `<div class="v-box"><video class="r-media" playsinline autoplay preload="metadata"></video><span class="v-flash" id="vFlash"></span></div>
+      <div class="v-ctl"><div class="v-skips">${[-30, -10, -5].map(skip).join("")}<button class="v-play" data-vplay aria-label="Play or pause">❚❚</button>${[5, 10, 30].map(skip).join("")}</div>
+        <div class="v-line"><span class="v-t" data-vat>0:00</span><input type="range" min="0" max="1000" value="0" step="1" data-vseek aria-label="Place in the video"><span class="v-t" data-vdur>0:00</span><button class="v-rate" data-vrate aria-label="Speed">1×</button>${IOS ? `<button class="v-rate" data-vfull aria-label="Full screen">⛶</button>` : ""}</div></div>`;
     const v = st.querySelector("video");
     R.video = v;
     // skipping: the buttons, or a double tap on the left or right half of the picture (10 s)
@@ -1434,12 +1436,44 @@ Object.assign(window.Reader, (() => {
       f.className = "v-flash on " + (s > 0 ? "r" : "l");
       clearTimeout(jump.t); jump.t = setTimeout(() => (f.className = "v-flash"), 600);
     };
-    st.querySelector(".v-skips").onclick = (e) => { const b = e.target.closest("[data-vskip]"); if (b) jump(Number(b.dataset.vskip)); };
-    let lastTap = 0, tapT = null;
-    v.addEventListener("click", (e) => {
+    /* the controls are the app's own (the browser's came and went on their own clock, so a tap could never clear the
+       screen): the title bar, the buttons and the time line show and hide together. A tap shows them, another hides
+       them; while it plays they go by themselves after a few seconds */
+    const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
+    const q = (x) => st.querySelector(x), seek = q("[data-vseek]"), playB = q("[data-vplay]"), atT = q("[data-vat]"), durT = q("[data-vdur]"), RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
+    const shown = () => !$("#reader").classList.contains("calm");
+    let hideT = null, dragging = false;
+    const show = (on) => {
+      clearTimeout(hideT);
+      if (!R || R.it !== it) return;
+      bar(on);
+      if (on && !v.paused) hideT = setTimeout(() => { if (!R || R.it !== it || v.paused) return; if (dragging || !$("#rSheet")?.hidden) return show(true); bar(false); }, 3500);
+    };
+    const paintPlay = () => { playB.textContent = v.paused ? "▶" : "❚❚"; };
+    const paintTime = () => {
+      if (!dragging) seek.value = v.duration ? Math.round(1000 * v.currentTime / v.duration) : 0;
+      seek.style.setProperty("--p", seek.value / 10 + "%");
+      atT.textContent = clock(dragging && v.duration ? seek.value / 1000 * v.duration : v.currentTime); durT.textContent = clock(v.duration);
+    };
+    seek.addEventListener("input", () => { dragging = true; paintTime(); show(true); });
+    const drop = () => { if (!dragging) return; if (v.duration) v.currentTime = Math.min(v.duration - 0.5, seek.value / 1000 * v.duration); dragging = false; paintTime(); show(true); };
+    for (const ev of ["change", "touchend", "touchcancel", "pointercancel"]) seek.addEventListener(ev, drop);
+    for (const ev of ["timeupdate", "seeked", "durationchange"]) v.addEventListener(ev, paintTime);
+    let lastTap = 0, was = false;
+    st.addEventListener("click", (e) => {
+      const b = e.target.closest(".v-ctl button");
+      if (b) {
+        if (b.dataset.vskip) jump(Number(b.dataset.vskip));
+        else if ("vplay" in b.dataset) v.paused ? v.play().catch(() => {}) : v.pause();
+        else if ("vrate" in b.dataset) { v.playbackRate = RATES[(RATES.indexOf(v.playbackRate) + 1) % RATES.length]; b.textContent = v.playbackRate + "×"; }
+        else if ("vfull" in b.dataset && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+        return show(true);
+      }
+      if (e.target.closest(".up-next, .v-line")) return;
       const t = Date.now();
-      if (t - lastTap < 300) { e.preventDefault(); clearTimeout(tapT); const r = v.getBoundingClientRect(); jump(e.clientX < r.left + r.width / 2 ? -10 : 10); lastTap = 0; }
-      else { lastTap = t; clearTimeout(tapT); tapT = setTimeout(() => bar(), 320); }      // one tap: the bar and the skip buttons
+      // (two quick taps: 10 s back on the left half, on on the right; the controls stay as they were)
+      if (t - lastTap < 300) { const r = st.getBoundingClientRect(); jump(e.clientX < r.left + r.width / 2 ? -10 : 10); show(was); lastTap = 0; }
+      else { lastTap = t; was = shown(); show(!was); }
     });
     // the phone's media notification (and the lock screen): play/pause, 10 s back and on, ✕
     const label = it.kind === "tv" ? [it.series, epLabel(it)].filter(Boolean).join(" · ") : [(it.authors || [])[0], it.year].filter(Boolean).join(" · ");
@@ -1454,8 +1488,8 @@ Object.assign(window.Reader, (() => {
       },
     };
     const note = () => { if (R && R.it === it) Media.show(me, { title: it.title || "", artist: label, kind: "video", playing: !v.paused }); };
-    v.addEventListener("play", () => { note(); if (window.Jukebox) Jukebox.pauseForVideo(); });
-    v.addEventListener("pause", () => { note(); bar(true); });
+    v.addEventListener("play", () => { paintPlay(); if (shown()) show(true); note(); if (window.Jukebox) Jukebox.pauseForVideo(); });
+    v.addEventListener("pause", () => { paintPlay(); note(); if (R && R.it === it) show(true); });
     if ("mediaSession" in navigator) {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({ title: it.title || "", artist: label });
@@ -1470,9 +1504,9 @@ Object.assign(window.Reader, (() => {
       resumed = true;
     };
     v.addEventListener("loadedmetadata", resume);
+    v.addEventListener("loadedmetadata", () => { paintTime(); setTimeout(() => { if (R && R.it === it && v.paused) { paintPlay(); show(true); } }, 600); });      // (it didn't start by itself)
     v.addEventListener("timeupdate", () => {
       if (v.duration && Math.abs(v.currentTime - lastSave) > 10) { lastSave = v.currentTime; save(v.currentTime.toFixed(0), v.currentTime / v.duration); }
-      $("#rPos").textContent = "";
     });
     v.addEventListener("pause", () => { if (v.duration) { save(v.currentTime.toFixed(0), v.currentTime / v.duration); saveNow(); } });
     const sib = siblings(it), nx = sib[sib.findIndex((x) => x.id === it.id) + 1];
@@ -1495,7 +1529,7 @@ Object.assign(window.Reader, (() => {
     v.src = (A && A.mediaUrl(R.name)) || R.url;
     // (the iPhone app hands the player the stored file itself: Safari seeks in it far more reliably)
     if (A && A.mediaUrlAsync) A.mediaUrlAsync(R.name).then((u) => { if (u && R && R.it === it) { resumed = false; v.src = u; } });
-    R.cleanup = ((prev) => () => { v.pause(); v.removeAttribute("src"); v.load(); Media.hide(me); prev && prev(); })(R.cleanup);
+    R.cleanup = ((prev) => () => { clearTimeout(hideT); v.pause(); v.removeAttribute("src"); v.load(); Media.hide(me); prev && prev(); })(R.cleanup);
     R.toc = async () => {
       const list = siblings(it);
       return list.length ? `<div class="toc-tree">${list.map((e) => `<button class="toc-row ep ${e.id === it.id ? "on" : ""} ${onPhone(e) ? "" : "off"}" data-toc-item="${e.id}"><span class="ep-c">${esc(epLabel(e))}</span><span class="ep-t">${esc(e.title || "")}</span>${e.watched ? "<span>✓</span>" : e.progress > 0.02 ? `<span>${Math.round(e.progress * 100)}%</span>` : ""}</button>`).join("")}</div>

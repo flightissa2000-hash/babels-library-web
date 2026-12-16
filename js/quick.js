@@ -7,14 +7,49 @@
   const ago = (ms) => { const s = (Date.now() - ms) / 1000; return s < 60 ? "now" : s < 3600 ? Math.round(s / 60) + " min" : s < 86400 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " d"; };
   const read = () => { try { st = JSON.parse(A.quickStatus()); } catch (e) { st = {}; } return st; };
 
+  const dexOn = () => { try { return !!A.isDex(); } catch (e) { return false; } };
+  // the battery tile: tap = power saving on/off (Android's own page when Babel isn't allowed to), hold = the battery page
+  function saver() {
+    const want = !read().battery?.saver;
+    if (!A.setSaver(want)) { toast("Switch it on this page: Babel hasn't been allowed to do it itself"); return A.openSystem("saver"); }
+    let n = 0;
+    const look = () => {
+      if (!!read().battery?.saver === want) { paint(false); return toast(want ? "Power saving on" : "Power saving off"); }
+      if (++n < 6) return setTimeout(look, 300);
+      A.setSaver(!want);                 // (refused: don't leave it waiting to happen later)
+      paint(false);
+      toast(st.battery?.charging ? "Your phone won't change that while it's charging" : "Your phone didn't change it: here's its own page");
+      if (!st.battery?.charging) A.openSystem("saver");
+    };
+    setTimeout(look, 250);
+  }
+  // holding a tile
+  let holdT = 0, pressing = false, held = false, startXY = [0, 0];
+  const HOLD = { "data-qp-saver": "battery", "data-qp-dex": "cast" };
+  const letGo = () => { clearTimeout(holdT); pressing = false; };
+  document.addEventListener("pointerdown", (e) => {
+    held = false;
+    const el = box && box.contains(e.target) ? e.target.closest("[data-qp-saver],[data-qp-dex]") : null;
+    if (!el) return;
+    pressing = true; startXY = [e.clientX, e.clientY];
+    const what = HOLD[Object.keys(HOLD).find((k) => el.hasAttribute(k))];
+    clearTimeout(holdT);
+    holdT = setTimeout(() => { held = true; A.openSystem(what); }, 500);
+  }, true);
+  document.addEventListener("pointermove", (e) => { if (pressing && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 12) clearTimeout(holdT); }, true);
+  document.addEventListener("pointerup", letGo, true);
+  document.addEventListener("pointercancel", letGo, true);
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(".qp-tile")) e.preventDefault(); });
+
   function tiles() {
     const w = st.wifi || {}, b = st.battery || {}, br = st.bright || {}, r = st.ring || {};
     const bars = w.connected ? "▂▄▆█".slice(0, Math.max(1, w.bars)) : "";
     return `<div class="qp-tiles">
       <button class="qp-tile ${w.connected ? "on" : ""}" data-qp-sys="wifi"><i>📶</i><b>Wi-Fi</b><small>${w.connected ? `Connected ${bars}` : w.on ? "Not connected" : "Off"}</small></button>
       <button class="qp-tile ${st.cell && !w.connected ? "on" : ""}" data-qp-sys="internet"><i>🌐</i><b>Internet</b><small>${w.connected ? "Over Wi-Fi" : st.cell ? "Mobile data" : st.online ? "Online" : "Offline"}</small></button>
-      <button class="qp-tile ${b.charging ? "on" : ""}" data-qp-sys="battery"><i>${b.charging ? "⚡" : "🔋"}</i><b>${b.level >= 0 ? b.level + "%" : "Battery"}</b><small>${b.charging ? "Charging" : "On battery"}</small></button>
+      <button class="qp-tile ${b.saver ? "on" : ""}" data-qp-saver aria-pressed="${!!b.saver}" aria-label="Power saving. Hold for the battery page"><i>${b.charging ? "⚡" : "🔋"}</i><b>${b.level >= 0 ? b.level + "%" : "Battery"}</b><small>${b.saver ? "Power saving" : b.charging ? "Charging" : "Saving off"}</small></button>
       <button class="qp-tile ${br.auto ? "on" : ""}" data-qp-auto><i>🔆</i><b>Auto</b><small>${br.auto ? "Brightness auto" : "Brightness manual"}</small></button>
+      ${st.samsung ? `<button class="qp-tile wide ${dexOn() ? "on" : ""}" data-qp-dex aria-label="Samsung DeX. Hold for screen casting"><i>🖥</i><b>DeX</b><small>${dexOn() ? "On" : "Tap to start"}</small></button>` : ""}
     </div>`;
   }
   function sliders() {
@@ -44,7 +79,7 @@
         <h4 class="qp-h">Notifications</h4><div id="qpNotifs">${notifsHtml()}</div>`;
     } else {
       // (while it's open: the tiles and the list kept fresh; the sliders left alone while one is being dragged)
-      box.querySelector("#qpTiles").innerHTML = tiles();
+      if (!pressing) box.querySelector("#qpTiles").innerHTML = tiles();      // (a tile being pressed stays put)
       if (!box.querySelector("#qpSliders input:active")) box.querySelector("#qpSliders").innerHTML = sliders();
       box.querySelector("#qpNotifs").innerHTML = notifsHtml();
     }
@@ -66,6 +101,12 @@
     if (t.closest?.("#profChip")) { e.stopImmediatePropagation(); e.preventDefault(); return openPanel(); }
     if (!box || !box.contains(t)) return;
     if (t === box || t.closest("[data-qp-close]")) return close();
+    if (t.closest("[data-qp-saver],[data-qp-dex]")) {
+      if (held) { held = false; return; }
+      if (t.closest("[data-qp-saver]")) return saver();
+      if (dexOn()) return toast("DeX is already on");
+      return A.startDex();
+    }
     const sys = t.closest("[data-qp-sys]"); if (sys) return A.openSystem(sys.dataset.qpSys);
     if (t.closest("[data-qp-auto]")) { if (!A.setAutoBrightness(!(st.bright || {}).auto)) A.openSystem("write"); return paint(false); }
     const o = t.closest("[data-qp-open]"); if (o) { if (A.openNotif(o.dataset.qpOpen)) close(); else toast("That one can't be opened from here"); return; }

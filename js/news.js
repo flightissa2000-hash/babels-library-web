@@ -8,6 +8,32 @@ const NewsTab = (() => {
   const ago = (t) => { if (!t) return ""; const s = Date.now() / 1000 - t; return s < 3600 ? Math.max(1, Math.round(s / 60)) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : s < 172800 ? "yesterday" : Math.round(s / 86400) + " days ago"; };
   const note = (t) => `<p class="empty">${t}</p>`;
   let shown = [];
+  /* stories you've marked ✓ finished, by link (they're in the Journal's 📰 Read; the computer keeps the list) */
+  const fin = new Set();
+  const setFin = (arts) => { fin.clear(); for (const j of arts || []) if (String(j.key).startsWith("g:")) fin.add(j.link); };
+  setFin(load("bc-journal.json", null));
+  let finAt = 0;
+  const syncFin = () => { if (Date.now() - finAt < 60000) return; finAt = Date.now();
+    api("GET", "/sync/broadcast/journal").then((r) => { store("bc-journal.json", r.articles || []); setFin(r.articles); paintFin(); }).catch(() => { finAt = 0; }); };
+  const finOf = (x) => x.paper ? { title: x.paper.title, link: x.paper.link || x.paper.doi, source: x.paper.journal, date: null } : x;
+  const finBtn = (i, x) => { const on = fin.has(finOf(x).link); return `<span class="nz-fin ${on ? "on" : ""}" data-nz-fin="${i}" role="button" aria-label="${on ? "Finished. Tap to take it back" : "Mark it finished"}">✓</span>`; };
+  function paintFin() {
+    document.querySelectorAll("[data-nz-fin]").forEach((x) => { const o = shown[Number(x.dataset.nzFin)]; if (o) x.classList.toggle("on", fin.has(finOf(o).link)); });
+    document.querySelectorAll("#sheet [data-nz-rdone]").forEach((x) => { const on = fin.has(x.dataset.nzRdone); x.classList.toggle("on", on); x.textContent = on ? "✓ Finished" : x.closest(".bc-rend") ? "✓ I've finished it" : "✓ Finished?"; });
+  }
+  async function finish(x, on) {
+    const f = finOf(x);
+    if (!f.link) throw new Error("This one has no link to keep.");
+    await api("POST", "/sync/news/finished", { title: f.title, link: f.link, source: f.source, date: f.date || null, on });
+    if (on) fin.add(f.link); else fin.delete(f.link);
+    const arts = (load("bc-journal.json", null) || []).filter((a) => a.key !== "g:" + f.link);
+    if (on) arts.push({ key: "g:" + f.link, title: f.title, link: f.link, source: f.source || "", date: f.date || null, at: Date.now() / 1000 });
+    store("bc-journal.json", arts);
+    paintFin();
+    toast(on ? "Finished: it's in your Journal under 📰 Read" : "Not finished: taken out of your Journal");
+  }
+  const doneBtns = (x) => { const f = finOf(x), on = fin.has(f.link); return f.link ? `<button class="btn sm ${on ? "on" : ""}" data-nz-rdone="${esc(f.link)}">${on ? "✓ Finished" : "✓ Finished?"}</button>` : ""; };
+  const endDone = (x) => { const f = finOf(x), on = fin.has(f.link); return f.link ? `<div class="bc-rend"><button class="btn ${on ? "on" : ""}" data-nz-rdone="${esc(f.link)}">${on ? "✓ Finished" : "✓ I've finished it"}</button></div>` : ""; };
 
   /* ---- the Physics desk: open-access papers, letters and reviews from the field's most-cited journals, newest first
      (from OpenAlex, the open catalogue of research; no account or key). Impact = OpenAlex's two-year mean citations
@@ -84,7 +110,7 @@ const NewsTab = (() => {
   const phCard = (x) => {
     const i = shown.push({ paper: x }) - 1;
     const who = x.authors.length ? x.authors[0].split(" ").slice(-1)[0] + (x.authors.length > 1 ? " et al." : "") : "";
-    return `<button class="nz-card noimg ph-card k-${x.kind}" data-nz-open="${i}"><span class="nz-kind ph-j">${esc(x.short)}${x.kind !== "paper" ? ` · ${x.kind === "review" ? "Review" : "Letter"}` : ""}</span><b>${esc(x.title)}</b><small>${esc([who, phAgo(x.date)].filter(Boolean).join(" · "))}</small></button>`;
+    return `<button class="nz-card noimg ph-card k-${x.kind}" data-nz-open="${i}">${finBtn(i, shown[i])}<span class="nz-kind ph-j">${esc(x.short)}${x.kind !== "paper" ? ` · ${x.kind === "review" ? "Review" : "Letter"}` : ""}</span><b>${esc(x.title)}</b><small>${esc([who, phAgo(x.date)].filter(Boolean).join(" · "))}</small></button>`;
   };
   async function renderPhysics(v, fill) {
     const f = PHF(), fc = focusOf(f), key = fc ? fc.key : "all";
@@ -119,19 +145,20 @@ const NewsTab = (() => {
   }
   function readPaper(x) {
     const sh = $("#sheet");
+    N.readingFin = { paper: x };
     sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(x.short)}</h2></div>
       <div class="it-body nz-read ph-read"><p class="nz-kick">${esc(x.journal)} · ${esc({ review: "Review", letter: "Letter", paper: "Research paper" }[x.kind])} · ${esc(new Date(x.date + "T12:00:00").toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }))}</p>
         <h1>${esc(x.title)}</h1>
         ${x.authors.length ? `<p class="nz-rby">${esc(x.authors.slice(0, 8).join(", "))}${x.authors.length > 8 ? ` and ${x.authors.length - 8} more` : ""}</p>` : ""}
-        <div class="btns nz-rbtns">${x.link ? `<button class="btn sm primary" data-go-url="${esc(x.link)}">Read it (free) ↗</button>` : ""}${x.pdf && x.pdf !== x.link ? `<button class="btn sm" data-go-url="${esc(x.pdf)}">PDF ↗</button>` : ""}${x.doi && x.doi !== x.link ? `<button class="btn sm" data-go-url="${esc(x.doi)}">Journal page ↗</button>` : ""}</div>
+        <div class="btns nz-rbtns">${doneBtns({ paper: x })}${x.link ? `<button class="btn sm primary" data-go-url="${esc(x.link)}">Read it (free) ↗</button>` : ""}${x.pdf && x.pdf !== x.link ? `<button class="btn sm" data-go-url="${esc(x.pdf)}">PDF ↗</button>` : ""}${x.doi && x.doi !== x.link ? `<button class="btn sm" data-go-url="${esc(x.doi)}">Journal page ↗</button>` : ""}</div>
         <h3>Abstract</h3><div class="nz-text">${x.abstract ? `<p>${esc(x.abstract)}</p>` : `<p class="hint">The catalogue has no abstract for this one: “Read it” opens the paper.</p>`}</div>
-        <p class="hint">Impact of ${esc(x.journal)}: ${x.impact} citations per recent paper.</p></div>`;
+        <p class="hint">Impact of ${esc(x.journal)}: ${x.impact} citations per recent paper.</p>${endDone({ paper: x })}</div>`;
     sh.hidden = false; sh.scrollTop = 0;
   }
 
   const card = (s) => {
     const i = shown.push(s) - 1;
-    return `<button class="nz-card ${s.image ? "" : "noimg"}" data-nz-open="${i}">${s.image ? `<span class="nz-pic"><img loading="lazy" alt="" src="${esc(s.image)}" onerror="this.parentElement.remove()"></span>` : ""}
+    return `<button class="nz-card ${s.image ? "" : "noimg"}" data-nz-open="${i}">${finBtn(i, s)}${s.image ? `<span class="nz-pic"><img loading="lazy" alt="" src="${esc(s.image)}" onerror="this.parentElement.remove()"></span>` : ""}
       ${s.kind ? `<span class="nz-kind k-${s.kind}">${KIND[s.kind] || s.kind}</span>` : ""}<b>${esc(s.title)}</b><small>${esc(s.source)}${s.date ? " · " + ago(s.date) : ""}</small></button>`;
   };
   const row = (key, label, sub, items) => `<section class="nz-row r-${key}"><h2>${sub ? `<small>${esc(sub)}</small>` : ""}${esc(label)}</h2>
@@ -140,12 +167,13 @@ const NewsTab = (() => {
   async function render(v) {
     const id = ++N.seq;
     shown = [];
+    syncFin();
     // dressed like the catalogue (it shares the Newsstand tab with it): the masthead's last word swaps the two
     const flip = window.__pressFlip; window.__pressFlip = false;
     const head = `<div class="ct-head nz-head"><header class="ct-mast">
         <div class="ct-issue"><span>${esc(new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</span><span>Delivered daily · free</span></div>
-        <h1><small>Babel's</small> Daily <button class="ct-swap${flip ? " flip" : ""}" data-press="catalogue" type="button" aria-label="Gazette. Tap for the catalogue">Gazette</button></h1>
-        <div class="ct-strap">★ All the news that fits ★ Tap Gazette for the catalogue ★</div></header>
+        <h1><small>Babel's</small> Daily <button class="ct-swap${flip ? " flip" : ""}" data-press="broadcast" type="button" aria-label="Gazette. Tap for the Broadcast Desk">Gazette</button></h1>
+        <div class="ct-strap">★ All the news that fits ★ Tap Gazette for the Broadcast Desk ★</div></header>
       <nav class="ct-views">${[["science", "Science desk", "#8fc7d9", "Desk A"], ["local", "Local desk", "#f08a6b", "Desk B"], ["physics", "Physics papers", "#b9a3e8", "Desk C"]].map(([k, n, c, d]) => `<button data-nz-desk="${k}" class="${N.desk === k ? "on" : ""}" style="--tab:${c}"><i>${d}</i><b>${n}</b></button>`).join("")}</nav></div>`;
     const fill = (html) => { if (id === N.seq && S.tab === "news") v.innerHTML = head + html; };
     if (N.desk === "physics") return renderPhysics(v, fill);
@@ -178,8 +206,9 @@ const NewsTab = (() => {
   /* reading a story here, in the sheet */
   async function read(s) {
     const sh = $("#sheet");
+    N.readingFin = s;
     const bar = (u) => `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(s.source)}</h2></div>
-      <div class="btns nz-rbtns"><button class="btn sm" data-nz-keep="${esc(u)}">⤓ Keep</button><button class="btn sm" data-go-url="${esc(u)}">Open the original ↗</button></div>`;
+      <div class="btns nz-rbtns">${doneBtns(s)}<button class="btn sm" data-nz-keep="${esc(u)}">⤓ Keep</button><button class="btn sm" data-go-url="${esc(u)}">Open the original ↗</button></div>`;
     sh.innerHTML = bar(s.link) + `<div class="it-body nz-read"><h1>${esc(s.title)}</h1>${note("Setting the type…")}</div>`;
     sh.hidden = false; sh.scrollTop = 0;
     try {
@@ -190,9 +219,9 @@ const NewsTab = (() => {
       sh.innerHTML = bar(a.url) + `<div class="it-body nz-read"><p class="nz-kick">${esc(a.site || s.source)}${s.date ? " · " + ago(s.date) : ""}</p><h1>${esc(a.title || s.title)}</h1>
         ${a.dek ? `<p class="nz-dek">${esc(a.dek)}</p>` : ""}${a.by ? `<p class="nz-rby">By ${esc(a.by)}</p>` : ""}
         ${a.image ? `<img class="nz-hero" alt="" src="${esc(a.image)}" onerror="this.remove()">` : ""}<div class="nz-text">${text}</div>
-        ${short ? `<p class="nz-more">${a.blocks.length ? "That's all the site lets through here." : "This site doesn't let its stories be read outside its pages."} <button class="btn sm" data-go-url="${esc(a.url)}">Read it there ↗</button></p>` : ""}</div>`;
+        ${short ? `<p class="nz-more">${a.blocks.length ? "That's all the site lets through here." : "This site doesn't let its stories be read outside its pages."} <button class="btn sm" data-go-url="${esc(a.url)}">Read it there ↗</button></p>` : ""}${endDone(s)}</div>`;
     } catch (e) {
-      const b = sh.querySelector(".nz-read"); if (b) b.insertAdjacentHTML("beforeend", `<p class="nz-more">Couldn't fetch the story (${esc(e.message)}). <button class="btn sm" data-go-url="${esc(s.link)}">Read it there ↗</button></p>`);
+      const b = sh.querySelector(".nz-read"); if (b) b.insertAdjacentHTML("beforeend", `<p class="nz-more">Couldn't fetch the story (${esc(e.message)}). <button class="btn sm" data-go-url="${esc(s.link)}">Read it there ↗</button></p>${endDone(s)}`);
     }
   }
 
@@ -200,6 +229,10 @@ const NewsTab = (() => {
     const t = e.target;
     const pr = t.closest("[data-press]"); if (pr) { window.__pressFlip = true; return setTab(pr.dataset.press); }      // (the Newsstand: News ⇄ catalogue)
     const d = t.closest("[data-nz-desk]"); if (d) { N.desk = d.dataset.nzDesk; N.editing = false; return render($("#view")); }
+    const fc = t.closest("[data-nz-fin]");          // ✓ on a card
+    if (fc) { e.stopPropagation(); const x = shown[Number(fc.dataset.nzFin)]; try { await finish(x, !fin.has(finOf(x).link)); } catch (err) { toast(err.message); } return; }
+    const rd = t.closest("#sheet [data-nz-rdone]");  // ✓ in the reader's buttons or at the story's end
+    if (rd) { const x = N.readingFin; if (!x) return; try { await finish(x, !fin.has(finOf(x).link)); } catch (err) { toast(err.message); } return; }
     const o = t.closest("[data-nz-open]"); if (o) { const it = shown[Number(o.dataset.nzOpen)]; return it && it.paper ? readPaper(it.paper) : read(it); }
     // the Physics desk's topics: pick one, add one (looked up, then picked), take one off
     const fh = t.closest("[data-ph-field]");
