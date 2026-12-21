@@ -22,6 +22,8 @@ const S = {
   search: "duckduckgo", jq: "", jstatus: "all", jkind: "all", bq: "",
   uploads: {},         // files on their way to the computer: id -> {name, sent, total, state}
   downloads: {},       // item id -> download id
+  xdl: {},             // a video's extra files on their way (its other audio languages): file name -> download id
+  autoskip: false,     // the video player skips intros and credits by itself
   dlState: {},         // download id -> {state, done, total}
   files: {},           // name -> size, on the phone
   tab: "home", kind: "all", q: "", sort: "recent", limit: 60,
@@ -29,7 +31,7 @@ const S = {
 function load(name, fallback) { try { const t = A ? A.load(name) : localStorage.getItem(name); return t ? JSON.parse(t) : fallback; } catch (e) { return fallback; } }
 function store(name, obj) { const t = JSON.stringify(obj); if (A) A.save(name, t); else try { localStorage.setItem(name, t); } catch (e) {} }
 function saveState() {
-  store("state.json", { conn: S.conn, since: S.since, lastSync: S.lastSync, theme: S.theme, themeChoice: S.themeChoice, autoGet: S.autoGet, downloads: S.downloads,
+  store("state.json", { conn: S.conn, since: S.since, lastSync: S.lastSync, theme: S.theme, themeChoice: S.themeChoice, autoGet: S.autoGet, downloads: S.downloads, xdl: S.xdl, autoskip: S.autoskip, trackPrefs: S.trackPrefs,
     readMode: S.readMode, search: S.search, nav: S.nav, eink: S.eink, jstyle: S.jstyle, tabsOff: S.tabsOff, blayout: S.blayout, bsecond: S.bsecond, bhome: S.bhome, dexMode: S.dexMode, dexScale: S.dexScale, bulletinPeriod: S.bulletinPeriod, press: S.press,
     area: S.area, kind: S.kind, libLayout: S.libLayout, groupBy: S.groupBy, groupByArea: S.groupByArea, sort: S.sort, coll: S.coll, readFont: S.readFont, readGap: S.readGap });
 }
@@ -262,6 +264,7 @@ window.Native = {
     if (S.tab === "settings" && S.setPane && S.conn.token && $("#sheet").hidden && !Reader.open) { S.setPane = null; render(); return true; }
     if (Reader.open) return Reader.back();
     if (!$("#sheet").hidden) { closeSheet(); return true; }
+    if (S.tab === "broadcast" && typeof AnimeTab !== "undefined" && AnimeTab.back()) return true;     // a show's page in the Anime tab: one step back
     if (S.tab !== "home") { setTab("home"); return true; }
     return false;
   },
@@ -559,6 +562,7 @@ function sync(force) {
       }
       const d = await api("GET", `/sync/pull?since=${since}`);
       await Online.flush();             // (wishes, saved stories and the News's place, made while the computer was off)
+      try { await Ipt.afterSync(true); } catch (e) {}       // (shopping-list and seeding requests queued while it was asleep)
       merge(d, made);
       if (Reader.open && Reader.follow) Reader.follow(S.skew || 0);
       // the browser's ad and tracker lists come from the computer too, refreshed weekly
@@ -569,6 +573,7 @@ function sync(force) {
       setTimeout(checkExpiring, 1500);
       await fetchSent(d.queue || []);
       refreshCopies();
+      setTimeout(backfillTracks, 3000);
       // the catalogue and the News fetched ahead, a little after a sync (at most every half hour), so they open at once
       if (now() - (sync.warmed || 0) > 1800) { sync.warmed = now(); setTimeout(async () => {
         try { await Catalogue.warm(); } catch (e) {}
@@ -576,6 +581,7 @@ function sync(force) {
       }, 5000); }
     } catch (e) {
       S.syncError = e.offline ? "offline" : e.message;
+      if (e.offline && typeof Ipt !== "undefined") Ipt.afterSync(false).catch(() => {});
       if (e.status === 401) { S.syncError = "This phone was unpaired on the computer. Pair it again in Settings."; }
     } finally {
       S.syncing = false; syncP = null;
@@ -612,7 +618,7 @@ function merge(d, made = {}) {
   for (const a of d.annotations || []) S.anns[a.id] = a;
   for (const x of d.deleted || []) {
     // a Broadcast Desk video the computer has removed (its time was up) leaves the phone too
-    if (x.kind === "item" && S.items[x.ref_id] && S.items[x.ref_id].kind === "broadcast" && A && S.files[fileName(S.items[x.ref_id])]) { try { removeFile(S.items[x.ref_id]); } catch (e) {} }
+    if (x.kind === "item" && S.items[x.ref_id] && (S.items[x.ref_id].kind === "broadcast" || (typeof AnimeTab !== "undefined" && AnimeTab.managed(x.ref_id))) && A && S.files[fileName(S.items[x.ref_id])]) { try { removeFile(S.items[x.ref_id]); } catch (e) {} }
     if (x.kind === "item") delete S.items[x.ref_id];
     if (x.kind === "annotation") delete S.anns[x.ref_id];
   }
@@ -648,6 +654,20 @@ function refreshCopies() {
     getFile(it, true);
   }
   try { localStorage.setItem("copy-refreshed", JSON.stringify(seen)); } catch (e) {}
+}
+// videos that came to the phone before their subtitles, chapters and other audio languages travelled with them
+let tracksBusy = false;
+async function backfillTracks() {
+  if (!A || WEB || tracksBusy) return;
+  tracksBusy = true;
+  try {
+    for (const it of Object.values(S.items)) {
+      if (!isVideo(it) || !onPhone(it)) continue;
+      const got = load(`subs-${it.id}.json`, null);
+      if (got && got.v >= 2) continue;              // (the new kind: fetched with the file; v2 = subtitles unpacked properly)
+      try { await getTracks(it); } catch (e) { if (e.offline) break; }
+    }
+  } finally { tracksBusy = false; }
 }
 // files the computer sent ("Send to phone"): fetch them, then tell it they arrived
 async function fetchSent(queue) {
@@ -687,6 +707,29 @@ async function getFile(it, quiet) {
   S.downloads[it.id] = Number(r.text);
   saveState();
   if (!quiet) toast(`Getting “${it.title}” from your computer…`);
+  if (isVideo(it)) getTracks(it).catch(() => {});      // (its subtitles and other audio languages come too, every time)
+  watchDownloads();
+}
+/* a video's subtitles (as WebVTT), its chapters (for "Skip intro") and its other audio languages, kept on the phone
+   with it so they're all there offline. The phone's player plays a file's first audio track only, so each other
+   language comes as an audio file of its own (<id>.a<n>.<ext>), played in step with the muted picture. */
+const extraFiles = (id) => Object.keys(S.files).filter((n) => n.startsWith(id + ".a") && /^\d+\.a\d+\.\w+$/.test(n));
+async function getTracks(it) {
+  const info = await api("GET", `/sync/item/${it.id}/tracks`);
+  const subs = [];
+  for (const t of (info.subtitles || []).filter((x) => x.supported)) {
+    try { const r = await fetch(`/net/sync/item/${it.id}/subs/${t.id}.vtt`); if (r.ok) subs.push({ id: t.id, label: t.label, lang: t.lang, default: t.default, vtt: await r.text() }); } catch (e) {}
+  }
+  const audio = info.audio || [];
+  store(`subs-${it.id}.json`, { v: 2, audio, subs, chapters: info.chapters || [], unsupported: (info.subtitles || []).filter((x) => !x.supported).length });
+  if (!A || !A.downloadPath) return;
+  for (const a of audio.slice(1)) {
+    const name = `${it.id}.a${a.n}${a.ext || ".webm"}`;
+    if (S.xdl[name] || S.files[name]) continue;        // (already here, or on its way)
+    // (FetchService: resumable, and it waits out the computer's "getting it ready" answers by itself)
+    const r = await bridge("downloadPath", `/sync/item/${it.id}/audiotrack/${a.n}`, name, `${it.title || "Video"} · ${a.label} audio`);
+    if (r.status === 200) { S.xdl[name] = Number(r.text); saveState(); }
+  }
   watchDownloads();
 }
 /* getting one volume of a series (or episode of a show): which of the others come too? Resolves to the items to
@@ -742,13 +785,15 @@ async function getFiles(list) {
 }
 function removeFile(it) {
   if (S.downloads[it.id]) { A.cancelDownload(S.downloads[it.id]); delete S.downloads[it.id]; saveState(); }
+  for (const [n, dl] of Object.entries(S.xdl)) if (n.startsWith(it.id + ".a")) { A.cancelDownload(dl); delete S.xdl[n]; saveState(); }
+  for (const n of extraFiles(it.id)) A.deleteFile(n);
   A.deleteFile(fileName(it));
   refreshFiles();
 }
 let dlTimer = null;
 function watchDownloads() {
   clearTimeout(dlTimer);
-  const ids = Object.values(S.downloads);
+  const ids = [...Object.values(S.downloads), ...Object.values(S.xdl)];
   if (!ids.length || !A) return;
   try { S.dlState = JSON.parse(A.downloads(JSON.stringify(ids))); } catch (e) {}
   let finished = [];
@@ -762,13 +807,17 @@ function watchDownloads() {
       toast(`Download of “${(S.items[itemId] || {}).title || "a file"}” failed.`);
     }
   }
+  for (const [name, dl] of Object.entries(S.xdl)) {
+    const st = S.dlState[dl];
+    if (!st || st.state === "done" || st.state === "failed") { delete S.xdl[name]; saveState(); if (st && st.state === "done") refreshFiles(); }
+  }
   if (finished.length) {
     saveState(); refreshFiles();
     api("POST", "/sync/sent", { ids: finished }).catch(() => {});
     toast(finished.length === 1 ? `“${(S.items[finished[0]] || {}).title}” is on your phone` : `${finished.length} files are on your phone`);
   }
   paintDownloads();
-  if (Object.keys(S.downloads).length) dlTimer = setTimeout(watchDownloads, 1000);
+  if (Object.keys(S.downloads).length || Object.keys(S.xdl).length) dlTimer = setTimeout(watchDownloads, 1000);
 }
 
 /* ---------------------------------------------------------------- what's what */
@@ -1066,8 +1115,27 @@ function renderHome(v, items) {
   const coming2 = coming.length ? `<section class="sec"><h2>Coming from your computer</h2><div class="list" id="dlList">${coming.map(row).join("")}</div></section>` : "";
   if (W.tab === "bulletin") { v.innerHTML = `${uploadsHtml()}${Bulletin.html()}${swapHtml()}`; return Bulletin.after(); }
   // what's on the phone, the things you're in the middle of first, then the newest arrivals
-  const here = items.filter((i) => hereAny(i) && i.kind !== "music")
-    .sort((a, b) => (b.opened_at || 0) - (a.opened_at || 0) || (b.added_at || 0) - (a.added_at || 0));
+  const here0 = items.filter((i) => hereAny(i) && i.kind !== "music");
+  // a show's episodes are one card: the one you're watching (else the next one not watched); W.eps counts the rest
+  const shows = new Map(), here = [];
+  W.eps = {};
+  for (const it of here0) {
+    const k = it.kind === "tv" && seriesKey(it.series);
+    if (!k) { here.push(it); continue; }
+    if (!shows.has(k)) shows.set(k, []);
+    shows.get(k).push(it);
+  }
+  const t = (x) => Math.max(x.opened_at || 0, x.added_at || 0);
+  for (const eps of shows.values()) {
+    eps.sort(seriesOrder);
+    const last = eps.reduce((a, b) => ((b.opened_at || 0) > (a.opened_at || 0) ? b : a));
+    const top = last.opened_at && !last.watched && pct(last) < 98 ? last
+      : eps.find((x) => (x.opened_at || 0) <= (last.opened_at || 0) && seriesOrder(x, last) > 0 && !x.watched && pct(x) < 98) || eps.find((x) => !x.watched && pct(x) < 98) || last;
+    W.eps[top.id] = { n: eps.length, at: Math.max(...eps.map(t)), opened: Math.max(...eps.map((x) => x.opened_at || 0)) };
+    here.push(top);
+  }
+  const key = (x) => W.eps[x.id] ? [W.eps[x.id].opened, W.eps[x.id].at] : [x.opened_at || 0, x.added_at || 0];
+  here.sort((a, b) => key(b)[0] - key(a)[0] || key(b)[1] - key(a)[1]);
   W.list = here.slice(0, 80);
   W.sel = Math.min(W.sel, Math.max(0, W.list.length - 1));
   const thumb = (it) => it.has_cover ? `<img alt="" src="/cover/${it.id}?v=${esc(it.cover_v || 0)}" onerror="this.remove()">` : `<i style="--c:${colorFor(it)}">${esc(W.title(it)[0])}</i>`;
@@ -1079,7 +1147,7 @@ function renderHome(v, items) {
       <div class="ss-stage"><div class="ss-wheel" id="ssWheel">${W.list.map((it, i) => {
         const [st, label] = W.status(it), p = pct(it);
         return `<button class="ss-card ${isGift(it) ? "wrapped" : ""}" data-ss="${i}" data-gift-card="${it.id}"><span class="ss-th">${thumb(it)}</span>
-          <span class="ss-t"><b>${esc(W.title(it))}</b><small>${esc(it.kind === "tv" ? `S${it.season || 1} · E${it.episode ?? "?"}` : byline(it))}</small>
+          <span class="ss-t"><b>${esc(W.title(it))}</b><small>${esc(it.kind === "tv" ? `S${it.season || 1} · E${it.episode ?? "?"}${W.eps[it.id] && W.eps[it.id].n > 1 ? ` · ${W.eps[it.id].n} episodes here` : ""}` : byline(it))}</small>
           <em class="ss-st st-${st}">${label}</em></span>
           ${p > 1 && p < 100 ? `<span class="ss-prog"><i style="width:${p}%"></i></span>` : ""}</button>`;
       }).join("")}
@@ -1449,7 +1517,7 @@ function libGroupKeys(it, by) {
 }
 const seriesKey = (s) => (s || "").toLowerCase().replace(/^the\s+/, "").replace(/\b(series|trilogy|chronicles?|saga|cycle|novels?|books|universe|sequence|quartet|quintet|duology)\b/g, " ").replace(/[^a-z0-9]+/g, "");
 const inSeries = (it) => it.kind !== "article" && !!seriesKey(it.series);
-const seriesOrder = (x, y) => (x.series_index ?? 999) - (y.series_index ?? 999) || (parseInt(x.year) || 9999) - (parseInt(y.year) || 9999) || (x.title || "").localeCompare(y.title || "");
+const seriesOrder = (x, y) => (x.kind === "tv" && y.kind === "tv" && ((x.season || 1) - (y.season || 1) || (x.episode ?? 1e9) - (y.episode ?? 1e9))) || (x.series_index ?? 999) - (y.series_index ?? 999) || (parseInt(x.year) || 9999) - (parseInt(y.year) || 9999) || (x.title || "").localeCompare(y.title || "");
 function libList() {
   const area = LIB.kinds[S.area] ? S.area : "books";
   const q = S.q.toLowerCase().trim();
@@ -2334,7 +2402,7 @@ document.addEventListener("click", (e) => {
   }
   if (t.closest("#bClear")) { $("#bClearPick").hidden = !$("#bClearPick").hidden; return; }
   const bc = t.closest("[data-bclear]"); if (bc) return clearHistory(bc.dataset.bclear);
-  const jr = t.closest("[data-journal]"); if (jr) { const it = S.items[jr.dataset.journal]; return Journal.open(Journal.forItem(it).id); }
+  const jr = t.closest("[data-journal]"); if (jr) { const it = S.items[jr.dataset.journal]; return Journal.write(it); }
   if (t.closest("#myFiles")) { S.tab = "phone"; return render(); }
   if (t.closest("#dlPill")) { setTab("home"); S.tab = "phone"; return render(); }
   if (t.closest("#look")) return lookForComputer();
@@ -2404,7 +2472,7 @@ paintProfile();
 render();
 tick();
 paintPill();
-if (Object.keys(S.downloads).length) watchDownloads();
+if (Object.keys(S.downloads).length || Object.keys(S.xdl || {}).length) watchDownloads();
 sync();
 
 /* Home: a sideways swipe turns between "On this phone" and The Bulletin (as the tabs at the top do); not on things

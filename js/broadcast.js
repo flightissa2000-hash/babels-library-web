@@ -2,11 +2,24 @@
    masthead's last word). The computer follows the sources and keeps the copies; here you see them, read the saved
    stories, and ⬇ bring videos to the phone (they play from the phone only, and leave it when the computer removes
    them). Sources can be added and changed here too. */
+/* Repaints the Desk without reloading what's already on screen: pictures that were there are moved into the new
+   page instead of being fetched and decoded again, and rows that scroll sideways (data-keep) stay where they were.
+   (The Anime tab uses it too.) */
+function keepPaint(v, html) {
+  const pool = {}, xs = {};
+  v.querySelectorAll("img").forEach((i) => { const u = i.getAttribute("src"); if (u && i.complete && i.naturalWidth) (pool[u] = pool[u] || []).push(i); });
+  v.querySelectorAll("[data-keep]").forEach((el) => { xs[el.dataset.keep] = el.scrollLeft; });
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  t.content.querySelectorAll("img").forEach((n) => { const o = (pool[n.getAttribute("src")] || []).pop(); if (o) { o.className = n.className; n.replaceWith(o); } });
+  v.replaceChildren(t.content);
+  v.querySelectorAll("[data-keep]").forEach((el) => { if (xs[el.dataset.keep]) el.scrollLeft = xs[el.dataset.keep]; });
+}
 const BroadcastTab = (() => {
   const B = { data: null, adding: false, found: null, look: "", err: "", busy: false, seq: 0, timer: 0, tab: "news" };
   // two tabs: News (news sites and journals) and Slop (YouTube channels, and any feed you add while you're on it)
-  try { if (localStorage.getItem("bc-tab") === "slop") B.tab = "slop"; } catch (e) {}
-  const TAB = { news: "News", slop: "Slop" };
+  try { { const k = localStorage.getItem("bc-tab"); if (k === "slop" || k === "anime") B.tab = k; } } catch (e) {}
+  const TAB = { news: "News", slop: "Slop", anime: "Anime" };
   const RULE = { week: "Past week", month: "Past month", year: "Past year", latest: "Latest" };
   const ago = (t) => { if (!t) return ""; const s = Date.now() / 1000 - t; return s < 3600 ? Math.max(1, Math.round(s / 60)) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : s < 172800 ? "yesterday" : s < 86400 * 30 ? Math.round(s / 86400) + " days ago" : new Date(t * 1000).toLocaleDateString(); };
   const left = (t) => { const s = t - Date.now() / 1000; if (s <= 3600) return "leaving now"; if (s < 86400) return `leaving in ${Math.round(s / 3600)} h`; const d = Math.round(s / 86400); return d === 1 ? "leaving tomorrow" : `leaving in ${d} days`; };
@@ -16,12 +29,18 @@ const BroadcastTab = (() => {
   const KEPT = "bc-desk";             // the last desk the computer sent, for when it can't be reached
   let things = {};
 
-  async function load() {
-    try { B.data = await api("GET", "/sync/broadcast"); B.offline = false; try { localStorage.setItem(KEPT, JSON.stringify(B.data)); } catch (e) {} }
-    catch (e) {
+  let keptText = "";
+  async function load() {           // true when the computer's answer changed what's on screen
+    try {
+      const d = await api("GET", "/sync/broadcast"), txt = JSON.stringify(d);
+      B.offline = false;
+      if (txt === keptText && B.data) return false;
+      B.data = d; keptText = txt; try { localStorage.setItem(KEPT, txt); } catch (e) {}
+      return true;
+    } catch (e) {
       if (!B.data) { try { B.data = JSON.parse(localStorage.getItem(KEPT) || "null"); } catch (x) {} }
       if (!B.data) throw e;
-      B.offline = true;
+      B.offline = true; return true;
     }
   }
 
@@ -29,7 +48,7 @@ const BroadcastTab = (() => {
       <div class="ct-issue"><span>${esc(new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</span><span>On the air</span></div>
       <h1><small>Babel's</small> <button class="ct-swap${flip ? " flip" : ""}" data-press="catalogue" type="button" aria-label="Broadcast Desk. Tap for the catalogue">Broadcast</button> Desk</h1>
       <div class="ct-strap">★ Channels & feeds you follow ★ Tap Broadcast for the catalogue ★</div></header>
-      <nav class="ct-views">${[["news", "#8fc7d9", "Tab A"], ["slop", "#f08a6b", "Tab B"]].map(([k, c, d]) => { const n = (B.data?.sources || []).filter((s) => s.tab === k).length; return `<button data-bc-tab="${k}" class="${B.tab === k ? "on" : ""}" style="--tab:${c}"><i>${d}</i><b>${TAB[k]}${n ? ` (${n})` : ""}</b></button>`; }).join("")}</nav></div>`;
+      <nav class="ct-views">${[["news", "#8fc7d9", "Tab A"], ["slop", "#f08a6b", "Tab B"], ["anime", "#b9a3e8", "Tab C"]].map(([k, c, d]) => { const n = k === "anime" ? 0 : (B.data?.sources || []).filter((s) => s.tab === k).length; return `<button data-bc-tab="${k}" class="${B.tab === k ? "on" : ""}" style="--tab:${c}"><i>${d}</i><b>${TAB[k]}${n ? ` (${n})` : ""}</b></button>`; }).join("")}</nav></div>`;
 
   function card(s, t) {
     const av = isYT(s) || !!t.media;   // (a podcast episode is played like a video)
@@ -99,16 +118,22 @@ const BroadcastTab = (() => {
     const list = s.things;
     return `<section class="nz-row bc-row"><h2><small>${isYT(s) ? "YouTube" : "Feed"} · ${s.rule === "latest" ? "Latest " + s.n : RULE[s.rule]}</small><span class="bc-name">${esc(s.name)}</span><button class="bc-gear" data-bc-edit="${s.id}" aria-label="Change what's kept">⚙</button></h2>
       ${s.error ? `<p class="bc-err">Last check failed: ${esc(s.error)}</p>` : ""}${edit}
-      ${list.length ? `<div class="nz-strip">${list.map((t) => card(s, t)).join("")}</div>` : note(!s.checked_at ? "Checking for the first time…" : "Nothing yet.")}</section>`;
+      ${list.length ? `<div class="nz-strip" data-keep="bc:${esc(s.id)}">${list.map((t) => card(s, t)).join("")}</div>` : note(!s.checked_at ? "Checking for the first time…" : "Nothing yet.")}</section>`;
   }
 
   async function render(v) {
     const id = ++B.seq;
     const flip = window.__pressFlip; window.__pressFlip = false;
     things = {};
-    const fill = (html) => { if (id === B.seq && S.tab === "broadcast") v.innerHTML = head(flip) + html; };
-    if (!B.data) { fill(note("Tuning in…")); try { await load(); } catch (e) { return fill(note(esc(e.message))); } }
-    else if (!B.adding && !B.editing && Date.now() - (B.at || 0) > 20000) { B.at = Date.now(); load().then(() => { if (id === B.seq && S.tab === "broadcast" && $("#sheet").hidden) render(v); }).catch(() => {}); }
+    if (B.tab === "anime") { clearTimeout(B.timer); return AnimeTab.render(v, head, flip); }    // the Anime tab: anime.js
+    const fill = (html) => { if (id === B.seq && S.tab === "broadcast") keepPaint(v, head(flip) + html); };
+    const later = () => { B.at = Date.now(); load().then((ch) => { if (ch && S.tab === "broadcast" && B.tab !== "anime" && !B.adding && !B.editing && $("#sheet").hidden) render(v); }).catch(() => {}); };
+    if (!B.data) {                  // the last desk at once (kept on the phone), then the computer's answer
+      try { const k = localStorage.getItem(KEPT); if (k) { B.data = JSON.parse(k); keptText = k; } } catch (e) {}
+      if (B.data) later();
+      else { fill(note("Tuning in…")); try { await load(); B.at = Date.now(); } catch (e) { return fill(note(esc(e.message))); } }
+    }
+    else if (!B.adding && !B.editing && Date.now() - (B.at || 0) > 20000) later();
     const d = B.data, st = d.status || {};
     const mine = d.sources.filter((s) => s.tab === B.tab);
     const busy = st.setup || st.busy || (st.queue ? `${st.queue} waiting` : "");
@@ -119,7 +144,7 @@ const BroadcastTab = (() => {
     fill(html);
     clearTimeout(B.timer);
     if (busy || d.sources.some((s) => !s.checked_at || s.things.some((t) => t.state === "queued" || t.state === "fetching")) || Object.keys(S.downloads).length)
-      B.timer = setTimeout(() => { if (S.tab === "broadcast" && !B.adding && !B.editing && $("#sheet").hidden) { B.at = 0; render(v); } }, 6000);
+      B.timer = setTimeout(async () => { if (S.tab === "broadcast" && B.tab !== "anime" && !B.adding && !B.editing && $("#sheet").hidden) { B.at = Date.now(); try { await load(); } catch (e) {} render(v); } }, 6000);
   }
 
   /* a saved story, in the sheet (the same look as the Gazette's) */

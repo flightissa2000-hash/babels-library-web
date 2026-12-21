@@ -32,6 +32,11 @@ const Journal = (() => {
     clearTimeout(jop.t); jop.t = setTimeout(() => sync(), 3000);
   }
   const logById = (id) => S.log.find((l) => String(l.id) === String(id));
+  /* TV: one log row per season (older whole-show rows have no season); a show's rows are one entry with a season picker */
+  const seasonName = (l) => (l.kind === "show" && l.season != null ? `Season ${l.season}` : "");
+  const showKey = (l) => String(l.title || "").trim().toLowerCase();
+  const seasonsOf = (l) => (l.kind !== "show" ? [l] : S.log.filter((x) => x.kind === "show" && showKey(x) === showKey(l) && inJournal(x))
+    .sort((a, b) => (a.season ?? -1) - (b.season ?? -1)));
   // the open row: by its id, or, when a sync just swapped the phone's temporary row for the computer's, by its item
   function openLog() {
     if (openId == null) return null;
@@ -51,14 +56,21 @@ const Journal = (() => {
   const statusOf = (l) => l.status || (l.finished ? "finished" : "");
   const fmtDay = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }); };
   // a library item's log row, made here if it doesn't exist yet
-  function forItem(it) {
-    const k = it.kind === "tv" ? String(it.series || "").toLowerCase() : null;
-    let l = S.log.find((x) => x.item_id === it.id) || (k && S.log.find((x) => x.kind === "show" && String(x.title).toLowerCase() === k));
+  // (a TV episode: its season's row; the computer does the same with the item id)
+  function forItem(it, write) {
+    const k = it.kind === "tv" ? String(it.series || it.title || "").trim().toLowerCase() : null, season = it.kind === "tv" ? it.season ?? 1 : null;
+    let l = (k && S.log.find((x) => x.kind === "show" && showKey(x) === k && x.season === season))
+      || S.log.find((x) => x.item_id === it.id && (!k || x.season == null || x.season === season))
+      || (k && it.season == null && S.log.find((x) => x.kind === "show" && showKey(x) === k && x.season == null));
     if (!l) {
       const c = cid();
-      l = { id: "c:" + c, item_id: it.id, title: it.kind === "tv" ? it.series || it.title : it.title, kind: it.kind === "movie" ? "movie" : it.kind === "tv" ? "show" : "book", status: "", score: null, finished: null, entries: 0 };
+      l = { id: "c:" + c, item_id: it.id, title: it.kind === "tv" ? it.series || it.title : it.title, kind: it.kind === "movie" ? "movie" : it.kind === "tv" ? "show" : "book", season, status: "", score: null, finished: null, entries: 0, shown: write ? 1 : 0 };
       S.log.push(l);
-      jop({ op: "log", item_id: it.id, log_cid: c, fields: {} });
+      jop({ op: "log", item_id: it.id, log_cid: c, fields: write ? { shown: 1 } : {} });
+    } else if (write && !l.shown) {
+      // opened to write about it: the computer shows it in the journal from now on, finished or not
+      l.shown = 1;
+      jop({ op: "log", item_id: it.id, fields: { shown: 1 } });
     }
     return l;
   }
@@ -101,7 +113,7 @@ const Journal = (() => {
     const acts = st === "next"
       ? `${stateBtn}<button class="btn sm" data-jq="drop-next" data-jid="${id}">Not now</button>`
       : `${stateBtn}${SCORED(l.kind) ? `<button class="btn sm" data-jq="score" data-jid="${id}">★ ${l.score != null ? +l.score : "Score"}</button>` : ""}<button class="btn sm" data-jq="hold" data-jid="${id}">⏸ On hold</button>`;
-    const lbl = kindName + (st === "reading" ? ` · ${stName("reading", l.kind)}` : st === "next" ? " · Up next" : "");
+    const lbl = kindName + (seasonName(l) ? ` · ${seasonName(l)}` : "") + (st === "reading" ? ` · ${stName("reading", l.kind)}` : st === "next" ? " · Up next" : "");
     return `<div class="jn-card jn-${st} k-${l.kind}" style="--c:${colorFor(l)}">${extras(l)}<button class="jn-cov" data-log="${id}">${logCover(l, it)}</button>
       <div class="jn-t"><small class="jn-k">${esc(lbl)}</small>
         <button class="jn-title" data-log="${id}">${esc(l.title)}</button>
@@ -163,6 +175,10 @@ const Journal = (() => {
       .sort((a, b) => (W() ? 0 : key(b).localeCompare(key(a))) || (b.updated_at || 0) - (a.updated_at || 0));
     const year = new Date().getFullYear();
     const done = S.log.filter((l) => inJournal(l) && String(l.finished || "").startsWith(year));
+    // a show's seasons: one entry (its most recent season stands for it)
+    const seenShow = new Set();
+    const shown = rows.filter((l) => { if (l.kind !== "show") return true; const k = showKey(l); if (seenShow.has(k)) return false; seenShow.add(k); return true; });
+    rows.length = 0; rows.push(...shown);
     let html = "", cur = "";
     for (const l of rows.slice(0, S.limit)) {
       const g = W() ? "Pages" : l.finished ? new Date(l.finished + "T12:00:00").toLocaleDateString([], { month: "long", year: "numeric" }) : statusOf(l) === "reading" ? (S.jkind === "all" ? "In progress" : `${stName("reading", S.jkind)} now`) : "No date";
@@ -262,7 +278,7 @@ const Journal = (() => {
     const last = ents[ents.length - 1];
     // the ribbon, the last thing you wrote and the day are always there; each journal style shows what it needs
     return `<button class="row j-row st-${st || "none"} k-${l.kind}" data-log="${esc(l.id)}" style="--c:${colorFor(l)};--h:${74 + (xNo(l.title) % 22)}%">${extras(l)}${logCover(l, it)}
-      <span class="t"><b>${esc(l.title)}</b><small>${[st && st !== "finished" ? stName(st, l.kind) : "", l.finished ? fmtDay(l.finished) : "", n ? `${n} ${n === 1 ? "entry" : "entries"}` : ""].filter(Boolean).map(esc).join(" · ")}</small>
+      <span class="t"><b>${esc(l.title)}</b><small>${[(() => { const ss = seasonsOf(l); return ss.length > 1 ? `${ss.length} seasons` : seasonName(l); })(), st && st !== "finished" ? stName(st, l.kind) : "", l.finished ? fmtDay(l.finished) : "", n ? `${n} ${n === 1 ? "entry" : "entries"}` : ""].filter(Boolean).map(esc).join(" · ")}</small>
         ${last ? `<span class="j-quote">${esc(last.body.slice(0, 140))}${last.body.length > 140 ? "…" : ""}</span>` : ""}</span>
       ${l.kind === "writing" ? "" : `<em class="j-rib">${esc(stName(st, l.kind) || "In journal")}</em>`}
       ${SCORED(l.kind) && l.score != null ? `<span class="badge j-score">${+l.score}</span>` : ""}</button>`;
@@ -277,8 +293,10 @@ const Journal = (() => {
     const st = statusOf(l);
     const ents = entriesOf(l);
     const sh = $("#sheet");
-    sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(l.title)}</h2></div>
+    const seasons = seasonsOf(l);
+    sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(l.title)}${seasonName(l) ? ` · ${esc(seasonName(l))}` : ""}</h2></div>
       <div class="it-body" style="padding-top:14px">
+        ${seasons.length > 1 ? `<div class="chips j-seasons">${seasons.map((x) => `<button data-jseason="${esc(x.id)}" class="${x === l ? "on" : ""}">${esc(seasonName(x) || "Whole show / earlier")}${statusOf(x) === "finished" ? " ✓" : ""}</button>`).join("")}</div>` : ""}
         <div class="j-head">${it && !l.cover_v ? `<button class="card" data-item="${it.id}" style="width:96px">${cover(it, false)}</button>` : `<button class="card" data-jcover style="width:96px">${logCover(l, it, "width:96px")}</button>`}
           <div><h3>${esc(l.title)}</h3><p class="hint">${esc({ book: "Book", movie: "Film", show: "TV show", game: "Game", other: "Other", writing: "Writing notebook" }[l.kind] || "")}${it ? " · in your library" : ""}</p>
             <button class="btn sm" data-jcover>🖼 ${l.cover_v || it?.has_cover ? "Change the cover" : "Add a cover"}</button></div></div>
@@ -559,6 +577,7 @@ const Journal = (() => {
       setPage("write");
       return open(l.id);
     }
+    const jss = t.closest("[data-jseason]"); if (jss) return open(jss.dataset.jseason);
     const lg = t.closest("[data-log]"); if (lg) return open(lg.dataset.log);
     if (t.closest("[data-jcover]") && openId != null) { const l = openLog(); if (l) coverPicker(l); return; }
     if (t.closest("#jNew")) return newLog();
@@ -665,5 +684,7 @@ const Journal = (() => {
     }
   });
 
-  return { render, open, forItem, remap, setStatus, statusOf, STATUS, quick: openQuick, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
+  // an item's page → "write about it": its row (its season's, for TV), marked as opened to write, then opened
+  const write = (it) => open(forItem(it, true).id);
+  return { render, open, forItem, write, remap, setStatus, statusOf, STATUS, quick: openQuick, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
 })();

@@ -6,9 +6,9 @@ const Catalogue = (() => {
   // the departments, as on the computer: tap the word in the masthead for the next one
   const DEPTS = [["book", "Book", "books"], ["manga", "Manga", "manga"], ["comic", "Comic", "comics"], ["movie", "Movie", "films"], ["tv", "TV", "shows"], ["animation", "Animation", "animation"]];
   const VIEWS = [["new", "Hot off the press", "#f08a6b"], ["browse", "Browse the stacks", "#8fc7d9"], ["search", "Search", "#9fd18b"],
-    ["series", "Complete the set", "#f2b06b"], ["authors", "More by your authors", "#b9a3e8"], ["wish", "My shopping list", "#f2d27a"]];
+    ["series", "Complete the set", "#f2b06b"], ["authors", "More by your authors", "#b9a3e8"], ["wish", "My shopping list", "#f2d27a"], ["seed", "Seeding", "#a8d5ba"]];
   const dept = () => DEPTS.find((d) => d[0] === C.cat) || DEPTS[0];
-  const views = () => C.cat === "book" ? VIEWS : VIEWS.filter(([k]) => ["new", "browse", "search", "wish"].includes(k));
+  const views = () => C.cat === "book" ? VIEWS : VIEWS.filter(([k]) => ["new", "browse", "search", "wish", "seed"].includes(k));
   const itemNo = (t) => { let h = 7; for (const c of String(t || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `${(h % 9000) + 1000}-${String.fromCharCode(65 + (h % 26))}`; };
   const thisYear = new Date().getFullYear();
   let flip = false;      // (the word turns over when it changes)
@@ -64,12 +64,14 @@ const Catalogue = (() => {
         <div class="ct-issue"><span>${season} ${thisYear} edition</span><span>Mail-order ${esc(noun)} · browse free</span></div>
         <h1><small>Babel's</small> Big <button class="ct-word${flip ? " flip" : ""}" data-ct-next type="button" aria-label="Showing ${esc(noun)}. Tap for ${esc(nextNoun)}">${esc(word)}</button> <button class="ct-swap" data-press="news" type="button" aria-label="Catalogue. Tap for the News">Catalogue</button></h1>
         <div class="ct-strap">★ Tap ${esc(word)} for ${esc(nextNoun)} ★ Tap Catalogue for the News ★</div></header>
-      <nav class="ct-views">${views().map(([k, n, col], i) => `<button data-ct-view="${k}" class="${C.view === k || (C.view === "who" && k === "authors") ? "on" : ""}" style="--tab:${col}"><i>${k === "wish" ? "Yours" : `Dept. ${"ABCDE"[i]}`}</i><b>${n}</b>${k === "wish" && wished().length ? `<span class="ct-count">${wished().length}</span>` : ""}</button>`).join("")}</nav></div>`;
+      <nav class="ct-views">${views().map(([k, n, col], i) => `<button data-ct-view="${k}" class="${C.view === k || (C.view === "who" && k === "authors") ? "on" : ""}" style="--tab:${col}"><i>${k === "wish" ? "Yours" : k === "seed" ? "Torrents" : `Dept. ${"ABCDE"[i]}`}</i><b>${n}</b>${k === "wish" && wished().length ? `<span class="ct-count">${wished().length}</span>` : ""}</button>`).join("")}</nav></div>`;
     flip = false;
     if (window.__pressFlip) { window.__pressFlip = false; requestAnimationFrame(() => { const w = document.querySelector(".ct-swap"); if (w) w.classList.add("flip"); }); }
     // (the open department's tab scrolled into sight: the row is wider than the phone)
     requestAnimationFrame(() => { const o = document.querySelector(".ct-views .on"); if (o) o.parentElement.scrollLeft = Math.max(0, o.offsetLeft - 30); });
     const id = ++C.seq;
+    if (typeof Ipt !== "undefined" && C.view !== "wish") Ipt.watch(null);
+    if (typeof Ipt !== "undefined" && C.view !== "seed") Ipt.unwatchSeeding();
     const fill = (html) => { if (id === C.seq && S.tab === "catalogue") { const b = $("#ctBody"); if (b) b.innerHTML = html; } };
     if (C.view === "search") {
       const hint = { animation: "an anime, a cartoon…", book: "a title, an author, an ISBN…", manga: "a manga, manhwa or manhua…", comic: "a comic or graphic novel…", movie: "a film…", tv: "a TV series…" }[C.cat];
@@ -79,12 +81,26 @@ const Catalogue = (() => {
       return;
     }
     if (C.view === "wish") {
-      const w = wished();
       const today = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-      v.innerHTML = head + `<div id="ctBody"><div class="ct-pad"><div class="ct-pad-top"><b>Shopping list</b><span>${esc(today)}</span></div>
-        ${w.length ? `<ol>${w.map((i) => `<li><button data-item="${i.id}"><b>${esc(i.title)}</b><small>${esc(byline(i))}</small></button></li>`).join("")}</ol><div class="ct-pad-total">${w.length} to get</div>`
-          : `<p class="ct-pad-empty">Nothing on the list yet!<br><small>Browse the departments and tap “＋ Add to list”.</small></p>`}</div>
-        <p class="ct-lead">Wanted things sit on your shelves with a WANTED stamp. When you add the real one, it takes the wanted one's place.</p></div>`;
+      const ipt = typeof Ipt !== "undefined" && S.conn.token;
+      // the pad (repainted on its own as checks move along, so the page doesn't jump)
+      const pad = () => {
+        const w = wished();
+        return `<div class="ct-pad"><div class="ct-pad-top"><b>Shopping list</b><span>${esc(today)}</span></div>
+        ${ipt ? Ipt.head(w) : ""}
+        ${w.length ? `<ol>${w.map((i) => ipt ? Ipt.entry(i) : `<li><button data-item="${i.id}"><b>${esc(i.title)}</b><small>${esc(byline(i))}</small></button></li>`).join("")}</ol><div class="ct-pad-total">${w.length} to get</div>`
+          : `<p class="ct-pad-empty">Nothing on the list yet!<br><small>Browse the departments and tap “＋ Add to list”.</small></p>`}
+        ${ipt ? Ipt.coming() : ""}</div>`;
+      };
+      v.innerHTML = head + `<div id="ctBody"><div id="ctPad">${pad()}</div>
+        <p class="ct-lead">Wanted things sit on your shelves with a WANTED stamp. When you add the real one, it takes the wanted one's place.${ipt ? " Check looks for it on IPTorrents (through the computer's VPN); clear matches download by themselves, the rest wait here for your OK." : ""}</p></div>`;
+      if (ipt) Ipt.watch(() => { const p = $("#ctPad"); if (p && S.tab === "catalogue" && C.view === "wish") p.innerHTML = pad(); else Ipt.watch(null); });
+      return;
+    }
+    if (C.view === "seed") {
+      v.innerHTML = head + `<div id="ctBody"></div>`;
+      if (typeof Ipt === "undefined" || !S.conn.token) { fill(note("The seeding list comes from your computer: pair this phone first (Settings).")); return; }
+      Ipt.seeding((html) => { if (S.tab === "catalogue" && C.view === "seed") { const b = $("#ctBody"); if (b) b.innerHTML = html; } });
       return;
     }
     if (C.view === "who") {
@@ -205,10 +221,11 @@ const Catalogue = (() => {
 
   async function want(r, btn) {
     try {
-      const res = await api("POST", "/sync/cat/wish", r);
+      const res = typeof Ipt !== "undefined" && S.conn.token ? await Ipt.wish(r) : await api("POST", "/sync/cat/wish", r);
+      if (!res) return;          // (the seasons question was cancelled)
       r.have = "wanted";
       if (btn) btn.outerHTML = `<span class="ct-tag got">✓ On your list</span>`;
-      toast(res.queued ? "On your shopping list (the computer gets it next time it's reached)" : "Added to your shopping list");
+      toast(res.queued ? (typeof Ipt !== "undefined" && S.conn.token ? "On your list · " + Ipt.QUEUED : "On your shopping list (the computer gets it next time it's reached)") : "Added to your shopping list");
       sync();
     } catch (e) { toast(e.message); }
   }

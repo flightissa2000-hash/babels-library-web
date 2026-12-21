@@ -1422,9 +1422,10 @@ Object.assign(window.Reader, (() => {
     const st = shell(it, "video");
     $("#reader").classList.add("calm");
     const skip = (s) => `<button class="v-skip" data-vskip="${s}">${s < 0 ? `↺ ${-s}` : `${s} ↻`}</button>`;
-    st.innerHTML = `<div class="v-box"><video class="r-media" playsinline autoplay preload="metadata"></video><span class="v-flash" id="vFlash"></span></div>
+    st.innerHTML = `<div class="v-box"><video class="r-media" playsinline autoplay preload="metadata"></video><span class="v-flash" id="vFlash"></span>
+        <button class="v-intro" id="vIntro" hidden>Skip intro ⏭</button></div>
       <div class="v-ctl"><div class="v-skips">${[-30, -10, -5].map(skip).join("")}<button class="v-play" data-vplay aria-label="Play or pause">❚❚</button>${[5, 10, 30].map(skip).join("")}</div>
-        <div class="v-line"><span class="v-t" data-vat>0:00</span><input type="range" min="0" max="1000" value="0" step="1" data-vseek aria-label="Place in the video"><span class="v-t" data-vdur>0:00</span><button class="v-rate" data-vrate aria-label="Speed">1×</button>${IOS ? `<button class="v-rate" data-vfull aria-label="Full screen">⛶</button>` : ""}</div></div>`;
+        <div class="v-line"><span class="v-t" data-vat>0:00</span><input type="range" min="0" max="1000" value="0" step="1" data-vseek aria-label="Place in the video"><span class="v-t" data-vdur>0:00</span><button class="v-rate" data-vrate aria-label="Speed">1×</button>${IOS ? `<button class="v-rate" data-vfull aria-label="Full screen">⛶</button>` : ""}<label class="v-auto" title="Skip intros and credits by itself"><input type="checkbox" id="vAuto" ${S.autoskip ? "checked" : ""}> Auto-skip</label></div></div>`;
     const v = st.querySelector("video");
     R.video = v;
     // skipping: the buttons, or a double tap on the left or right half of the picture (10 s)
@@ -1529,13 +1530,47 @@ Object.assign(window.Reader, (() => {
     v.src = (A && A.mediaUrl(R.name)) || R.url;
     // (the iPhone app hands the player the stored file itself: Safari seeks in it far more reliably)
     if (A && A.mediaUrlAsync) A.mediaUrlAsync(R.name).then((u) => { if (u && R && R.it === it) { resumed = false; v.src = u; } });
-    R.cleanup = ((prev) => () => { clearTimeout(hideT); v.pause(); v.removeAttribute("src"); v.load(); Media.hide(me); prev && prev(); })(R.cleanup);
+    R.cleanup = ((prev) => () => { clearTimeout(hideT); if (R && R.dub) { R.dub.el.pause(); R.dub.el.removeAttribute("src"); R.dub.off(); R.dub = null; } v.pause(); v.removeAttribute("src"); v.load(); Media.hide(me); prev && prev(); })(R.cleanup);
     R.toc = async () => {
       const list = siblings(it);
       return list.length ? `<div class="toc-tree">${list.map((e) => `<button class="toc-row ep ${e.id === it.id ? "on" : ""} ${onPhone(e) ? "" : "off"}" data-toc-item="${e.id}"><span class="ep-c">${esc(epLabel(e))}</span><span class="ep-t">${esc(e.title || "")}</span>${e.watched ? "<span>✓</span>" : e.progress > 0.02 ? `<span>${Math.round(e.progress * 100)}%</span>` : ""}</button>`).join("")}</div>
         <p class="hint">Episodes that aren't on the phone are greyed: get them from the computer first.</p>` : `<p class="hint">This isn't part of a show or film series.</p>`;
     };
     subtitles(it, v);
+    // "Skip intro": the file's chapters (the computer lists them; kept with the subtitles). Auto-skip does it by itself.
+    const ib = st.querySelector("#vIntro");
+    let skipped = -1;
+    st.querySelector("#vAuto").onchange = (e) => { S.autoskip = e.target.checked; saveState(); skipped = -1; };
+    ib.onclick = () => { const s = skipTarget(v); if (s) { skipped = s.i; doSkip(v, s, nx); } };
+    v.addEventListener("timeupdate", () => {
+      const s = skipTarget(v);
+      ib.hidden = !s;
+      if (!s) return;
+      ib.textContent = s.label + " ⏭";
+      if (S.autoskip && skipped !== s.i && v.currentTime - s.start < 3) { skipped = s.i; doSkip(v, s, nx); }
+    });
+  }
+  /* the chapter the picture is in, if it's an intro or credits worth skipping: {i, start, end, label} */
+  const SKIP_RE = /\b(intro|opening|op|ed|ending|outro|credits?|preview|next episode|recap|prologue)\b|^(op|ed)\s*\d*$/i;
+  function skipTarget(v) {
+    const ch = (R && R.tracks && R.tracks.chapters) || [], t = v.currentTime, dur = v.duration || 0;
+    if (!ch.length || !dur) return null;
+    const hasOp = ch.some((c) => /\b(op|opening)\b/i.test(c.title));
+    for (let i = 0; i < ch.length; i++) {
+      const c = ch[i], end = c.end || (ch[i + 1] ? ch[i + 1].time : dur);
+      if (t < c.time || t >= end - 1) continue;
+      if (!SKIP_RE.test(c.title || "") || end - c.time > 300) return null;
+      if (hasOp && /\b(intro|prologue)\b/i.test(c.title) && !/\b(op|opening)\b/i.test(c.title)) return null;     // (a cold open, not the song)
+      const credits = c.time > dur * 0.6;
+      return { i, start: c.time, end, label: credits ? "Skip credits" : /recap/i.test(c.title) ? "Skip recap" : "Skip intro" };
+    }
+    return null;
+  }
+  function doSkip(v, s, nx) {
+    // credits that run to the end: on to the next episode (the "ended" countdown)
+    v.currentTime = s.end >= v.duration - 1 ? Math.max(0, v.duration - 0.3) : s.end;
+    const f = $("#vFlash");
+    if (f) { f.textContent = s.label.replace("Skip ", "Skipped "); f.className = "v-flash on r"; setTimeout(() => (f.className = "v-flash"), 900); }
   }
   const epLabel = (e) => (e.kind === "tv" ? `S${e.season || 1} · E${e.episode ?? "?"}` : e.year || "");
   function siblings(it) {
@@ -1554,7 +1589,7 @@ Object.assign(window.Reader, (() => {
   /* subtitles: the computer lists and converts them; they're kept on the phone for watching offline later */
   async function subtitles(it, v) {
     let got = load(`subs-${it.id}.json`, null);
-    if (!got) {
+    if (!got || !(got.v >= 2)) {        // (none yet, or an older kind: no chapters, subtitles possibly still compressed)
       try {
         const info = await api("GET", `/sync/item/${it.id}/tracks`);
         const subs = [];
@@ -1562,9 +1597,9 @@ Object.assign(window.Reader, (() => {
           const r = await fetch(`/net/sync/item/${it.id}/subs/${t.id}.vtt`);
           if (r.ok) subs.push({ id: t.id, label: t.label, lang: t.lang, default: t.default, vtt: await r.text() });
         }
-        got = { audio: info.audio || [], subs, unsupported: (info.subtitles || []).filter((x) => !x.supported).length };
+        got = { v: 2, audio: info.audio || [], subs, chapters: info.chapters || [], unsupported: (info.subtitles || []).filter((x) => !x.supported).length };
         store(`subs-${it.id}.json`, got);
-      } catch (e) { got = { audio: [], subs: [], offline: true }; }
+      } catch (e) { got = got || { audio: [], subs: [], offline: true }; }
     }
     if (!R || R.it !== it) return;
     R.tracks = got;
@@ -1578,11 +1613,41 @@ Object.assign(window.Reader, (() => {
     const want = pref.subLang === "off" ? "off" : (got.subs.find((t) => t.lang === pref.subLang && t.label === pref.subLabel) || got.subs.find((t) => t.lang === pref.subLang) || (pref.subLang ? null : got.subs.find((t) => t.default)) || {}).id || "off";
     setTimeout(() => pickSub(want), 300);
     const pickAudioPref = () => {
-      if (!v.audioTracks || v.audioTracks.length < 2 || !pref.audioLang) return;
+      if (!pref.audioLang) return;
       const i = got.audio.findIndex((a) => a.lang === pref.audioLang);
-      if (i >= 0 && i < v.audioTracks.length) [...v.audioTracks].forEach((a, j) => { a.enabled = j === i; });
+      if (i < 0) return;
+      if (v.audioTracks && v.audioTracks.length > 1) { if (i < v.audioTracks.length) [...v.audioTracks].forEach((a, j) => { a.enabled = j === i; }); }
+      else if (i > 0 && dubName(it, got.audio[i])) setDub(i);
     };
     v.addEventListener("loadedmetadata", pickAudioPref);
+    if (v.readyState >= 1) pickAudioPref();
+  }
+  /* another audio language, as its own file on the phone (it came with the video): played in step with the picture,
+     which is muted. Track 0 is the file's own. */
+  const dubName = (it, a) => { const n = `${it.id}.a${a.n}${a.ext || ".webm"}`; return a.n > 0 && S.files[n] ? n : null; };
+  function setDub(i) {
+    const v = R && R.video, g = R && R.tracks;
+    if (!v || !g) return;
+    if (R.dub) { R.dub.el.pause(); R.dub.el.removeAttribute("src"); R.dub.el.load(); R.dub.off(); R.dub = null; }
+    R.aud = i;
+    const name = i > 0 && dubName(R.it, g.audio[i] || {});
+    v.muted = !!name;
+    if (!name) return;
+    const el = new Audio((A && A.mediaUrl(name)) || "");
+    el.preload = "auto";
+    const sync = (force) => {
+      if (el.readyState < 1) return;
+      // a big gap: jump; a small one: catch up by playing a little faster or slower (no audible jump)
+      const d = v.currentTime - el.currentTime;
+      if (force || Math.abs(d) > 0.6) { el.currentTime = v.currentTime; el.playbackRate = v.playbackRate; }
+      else el.playbackRate = v.playbackRate * (Math.abs(d) < 0.03 ? 1 : 1 + Math.max(-0.1, Math.min(0.1, d * 0.5)));
+      if (v.paused || v.seeking || v.readyState < 3) { if (!el.paused) el.pause(); } else if (el.paused) el.play().catch(() => {});
+    };
+    const on = { play: () => sync(true), pause: () => sync(), seeked: () => sync(true), waiting: () => el.pause(), playing: () => sync(true), ratechange: () => sync(), volumechange: () => { el.volume = v.volume; } };
+    for (const [k, f] of Object.entries(on)) v.addEventListener(k, f);
+    el.addEventListener("loadedmetadata", () => sync(true));
+    const t = setInterval(() => sync(), 400);
+    R.dub = { el, off() { clearInterval(t); for (const [k, f] of Object.entries(on)) v.removeEventListener(k, f); } };
   }
   const trackKey = (it) => "tracks-" + (it.series ? "s-" + String(it.series).toLowerCase().replace(/[^a-z0-9]+/g, "") : "i" + it.id);
   const trackPref = (it) => (S.trackPrefs || {})[trackKey(it)] || {};
@@ -1600,7 +1665,9 @@ Object.assign(window.Reader, (() => {
       <h4>Subtitles</h4><div class="vs-list"><button class="vs-opt ${(R.sub || "off") === "off" ? "on" : ""}" data-vs-sub="off">Off</button>${g.subs.map((s) => `<button class="vs-opt ${R.sub === s.id ? "on" : ""}" data-vs-sub="${esc(s.id)}">${esc(s.label)}</button>`).join("")}</div>
       ${!g.subs.length ? `<p class="hint">${g.offline ? "Subtitles come from your computer: open this once while it can be reached, and they're kept for offline." : g.unsupported ? "This file's subtitles are pictures (PGS/VobSub), which can't be shown yet." : "This video has no subtitles."}</p>` : ""}
       <h4>Audio</h4>${multi ? `<div class="vs-list">${[...v.audioTracks].map((t, i) => `<button class="vs-opt ${t.enabled ? "on" : ""}" data-vs-audio="${i}">${esc((g.audio[i] || {}).label || t.label || t.language || "Track " + (i + 1))}</button>`).join("")}</div>`
-        : `<p class="hint">${g.audio.length > 1 ? `${g.audio.map((a) => esc(a.label)).join(", ")}: ${WEB ? "this player plays the file's first one." : "this phone's player plays the file's first one."}` : esc((g.audio[0] || {}).label || "One audio track")}</p>`}</div>`, "view");
+        : g.audio.length > 1 ? `<div class="vs-list">${g.audio.map((a, i) => { const ok = i === 0 || dubName(R.it, a); return `<button class="vs-opt ${(R.aud || 0) === i ? "on" : ""}" ${ok ? `data-vs-dub="${i}"` : "disabled"}>${esc(a.label || "Track " + (i + 1))}${ok ? "" : " (not on the phone yet)"}</button>`; }).join("")}</div>`
+          + (g.audio.slice(1).some((a) => !dubName(R.it, a)) ? `<p class="hint">The other languages come from your computer with the video: they'll be here once it's been reachable.</p>` : "")
+        : `<p class="hint">${esc((g.audio[0] || {}).label || "One audio track")}</p>`}</div>`, "view");
   }
 
   /* ---------------- music: plays on through the album's tracks that are on the phone */
@@ -1680,6 +1747,8 @@ Object.assign(window.Reader, (() => {
     const sb = t.closest("[data-vs-sub]");
     if (sb) { pickSub(sb.dataset.vsSub); const tr = (R.tracks.subs || []).find((x) => x.id === sb.dataset.vsSub); setTrackPref(R.it, { subLang: tr ? tr.lang : "off", subLabel: tr ? tr.label : null }); return trackSheet(); }
     const au = t.closest("[data-vs-audio]");
+    const dub = t.closest("[data-vs-dub]");
+    if (dub && R.video) { const i = Number(dub.dataset.vsDub); setDub(i); setTrackPref(R.it, { audioLang: ((R.tracks.audio || [])[i] || {}).lang || null }); return trackSheet(); }
     if (au && R.video && R.video.audioTracks) { const i = Number(au.dataset.vsAudio), at = R.video.currentTime; [...R.video.audioTracks].forEach((x, j) => { x.enabled = j === i; }); R.video.currentTime = at; setTrackPref(R.it, { audioLang: ((R.tracks.audio || [])[i] || {}).lang || null }); return trackSheet(); }
   });
   document.addEventListener("input", (e) => {
