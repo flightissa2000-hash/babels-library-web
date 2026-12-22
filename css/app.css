@@ -2652,3 +2652,34 @@ html[data-g-tab=news] .bc-err{border-left-color:#c4301c;background:rgba(196,48,2
 .sd-wait{font-size:.74rem;color:#b02a17;font-style:italic}
 .sd-count{margin:2px 8px;font:700 .8rem "Archivo Narrow",sans-serif;color:#b02a17}
 .sd-a .btn{white-space:nowrap}
+/* v1.4: two approve buttons for a book inside a collection; space warnings; the computer's disks on the seeding list */
+.ipt-two{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.ipt-opt .ipt-two .btn{margin-top:0}
+.ipt-space{color:#9a5b00;font-weight:700}
+.sd-disks{display:grid;gap:6px;margin:4px 4px 8px}
+.sd-disk{display:grid;gap:4px;padding:8px 12px;background:#f7f0de;box-shadow:0 2px 6px rgba(40,25,10,.12)}
+.sd-dl{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sd-dl b{font:700 .84rem "Archivo Narrow",sans-serif;color:#2a2118}.sd-dl small{font:.78rem "Archivo Narrow",sans-serif;color:#5a4630}
+.sd-bar{display:block;height:8px;border-radius:4px;background:rgba(42,33,24,.14);overflow:hidden}
+.sd-bar i{display:block;height:100%;background:#2f8a3a}
+.sd-disk.amber .sd-bar i{background:#d08a00}.sd-disk.amber small{color:#9a5b00;font-weight:700}
+.sd-disk.red .sd-bar i{background:#c4301c}.sd-disk.red small{color:#b02a17;font-weight:700}
+[data-theme=eink] .sd-disk{background:#fff;border:1px solid #000;box-shadow:none}
+[data-theme=eink] .sd-bar i{background:#000}
+/* the Shopping list's posters: a small one left of each entry (the coloured title card when there's none) */
+.ct-pad li.ipt-e::after{content:"";display:block;clear:both}
+.ipt-cov{float:left;width:42px;margin:6px 10px 4px 0;padding:0;border:0;background:none}
+.ct-pad li button.ipt-cov{width:42px;padding:0;display:block}
+.ipt-cov .cov{display:block;width:42px;height:63px;aspect-ratio:auto;border-radius:3px;overflow:hidden;box-shadow:0 1px 3px rgba(40,25,10,.3);position:relative}
+.ipt-cov .cov img{width:100%;height:100%;object-fit:cover;display:block}
+.ipt-cov .cov .ph{font:700 .42rem "Archivo Narrow",sans-serif;line-height:1.1;padding:3px;overflow:hidden;word-break:break-word}
+.ipt-note{color:#5a4630;font-style:italic}
+/* v1.5 season picker: what the computer knows about the show, a checkbox per real season (or a text box) */
+.ipt-info{margin:-4px 0 6px;font-size:.84rem;color:var(--ink-soft);display:flex;align-items:center;gap:8px}
+.ipt-spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent,#3b82f6);animation:iptSpin .8s linear infinite;flex:none}
+@keyframes iptSpin{to{transform:rotate(360deg)}}
+.ipt-seas{display:grid;gap:2px;margin:0 0 6px 30px;max-height:34vh;overflow:auto}
+.ipt-sea{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:.9rem}
+.ipt-sea input{width:20px;height:20px;flex:none}
+.ipt-sea em{font-style:normal;font-size:.76rem;padding:1px 6px;border-radius:999px;background:var(--line);color:var(--ink-soft)}
+.ipt-stext{width:100%;max-width:220px;padding:8px 10px;border-radius:10px;border:var(--btn-border,1px solid var(--line));background:var(--surface);color:var(--ink);font-size:1rem}
