@@ -316,6 +316,13 @@ function askPin(title, text, fields = [["pin", "PIN"]], ok = "OK") {
    own (stream.py) and that's opened over the app. It keeps the place by itself; the next sync brings it here. */
 const canStream = (it) => WEB && !!S.conn.token && !!it && !!it.has_file && (["tv", "movie"].includes(it.kind) || (it.kind === "broadcast" && it.format === "video"));
 const streamBtn = (it, cls = "sm") => (canStream(it) ? `<button class="btn ${cls}" data-stream="${it.id}">▶ Stream</button>` : "");
+// a show's page: stream the episode you're on (else the first you haven't watched), without opening it first
+function streamNext(list) {
+  const l = list.filter((x) => x.kind === "tv" && canStream(x)).sort(seriesOrder), going = l.filter((x) => !x.watched && x.progress > 0.01).sort((a, b) => (b.opened_at || 0) - (a.opened_at || 0))[0];
+  const it = going || l.find((x) => !x.watched) || l[0];
+  return it ? `<div class="btns" style="margin:0 0 14px"><button class="btn primary" data-stream="${it.id}">▶ Stream ${esc(it.episode != null ? `S${it.season ?? 1} E${it.episode}` : it.title)}${going ? " (carry on)" : ""}</button></div>
+    <p class="hint">Or tap an episode to stream that one. On your home Wi-Fi only.</p>` : "";
+}
 function streamIt(it) {
   const after = it.kind !== "tv" || !inSeries(it) ? [] : Object.values(S.items).filter((x) => x.kind === "tv" && x.has_file && !isCopy(x) && inSeries(x) && seriesKey(x.series) === seriesKey(it.series)).sort(seriesOrder);
   const then = after.slice(after.findIndex((x) => x.id === it.id) + 1).map((x) => x.id).slice(0, 50);
@@ -2332,8 +2339,8 @@ const Deck = (() => {
     const list = st.ids.map((id) => S.items[id]).filter(Boolean), first = list[0];
     const sh = $("#sheet");
     sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(first.series)}</h2></div>
-      <div class="it-body" style="padding-top:14px"><p class="hint">${list.length} in the series · ${list.filter((x) => W.status(x)[0] === "done").length} finished</p>
-        <div class="shelf series-shelf">${list.map((x) => `<button class="card ${W.status(x)[0] === "done" ? "seen" : ""}" data-item="${x.id}">${cover(x)}<b>${esc(x.title || "Untitled")}</b><small>${esc([x.series_index ? "#" + +x.series_index : "", x.year, W.status(x)[0] === "done" ? "✓ read" : pct(x) > 1 ? pct(x) + "%" : ""].filter(Boolean).join(" · "))}</small></button>`).join("")}</div></div>`;
+      <div class="it-body" style="padding-top:14px"><p class="hint">${list.length} in the series · ${list.filter((x) => W.status(x)[0] === "done").length} finished</p>${streamNext(list)}
+        <div class="shelf series-shelf">${list.map((x) => `<button class="card ${W.status(x)[0] === "done" ? "seen" : ""}" data-item="${x.id}">${cover(x)}<b>${esc(x.title || "Untitled")}</b><small>${esc([x.kind === "tv" && x.episode != null ? `S${x.season ?? 1} E${x.episode}` : "", x.series_index ? "#" + +x.series_index : "", x.year, W.status(x)[0] === "done" ? (isVideo(x) ? "✓ watched" : "✓ read") : pct(x) > 1 ? pct(x) + "%" : ""].filter(Boolean).join(" · "))}</small></button>`).join("")}</div></div>`;
     sh.hidden = false;
     sh.scrollTop = 0;
   }

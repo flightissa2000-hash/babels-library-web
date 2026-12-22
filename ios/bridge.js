@@ -377,6 +377,29 @@
     document.body.append(t);
   }
 
+  /* a new version of the app: looked for at every start and every return to it (an app left open never asks by itself).
+     Just after a start, with nothing open, it's switched to at once; otherwise a bar offers it. */
+  async function updates() {
+    const began = Date.now(), had = !!navigator.serviceWorker.controller;
+    const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    const look = () => reg.update().catch(() => {});
+    if (had) look();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+    let told = !had;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (told) { told = false; return; }                  // (the first time ever: this is the version already on screen)
+      const sheet = document.querySelector("#sheet"), typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+      const busy = (sheet && !sheet.hidden) || typing || document.querySelector(".keep-ask") || (typeof Reader !== "undefined" && Reader.open);
+      if (Date.now() - began < 20000 && !busy) return location.reload();
+      if (document.querySelector(".ios-new")) return;
+      const t = document.createElement("div");
+      t.className = "ios-tip ios-new";
+      t.innerHTML = `<b>There's a new version</b><span><u>Tap here</u> to switch to it.</span><button aria-label="Later">✕</button>`;
+      t.onclick = (e) => (e.target.closest("button") ? t.remove() : location.reload());
+      document.body.append(t);
+    });
+  }
+
   async function boot() {
     try { for (const [k, v] of await DB.all("kv")) kv.set(k, v); } catch (e) { console.error("storage", e); }
     try { for (const [k, f] of await DB.all("files")) if (f && f.done) files[k] = f.size; } catch (e) {}
@@ -387,7 +410,7 @@
     await estimate();
     if ("serviceWorker" in navigator) {
       try {
-        await navigator.serviceWorker.register("sw.js");
+        await updates();
         await navigator.serviceWorker.ready;
         // the first time, the page must be under the worker before the readers ask it for files
         if (!navigator.serviceWorker.controller) await new Promise((ok) => { navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true }); setTimeout(ok, 3000); });
