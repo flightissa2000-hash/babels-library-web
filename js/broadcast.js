@@ -67,7 +67,7 @@ const BroadcastTab = (() => {
     const pic = it && it.has_cover ? `/cover/${it.id}?v=${esc(it.cover_v || 0)}` : t.image && t.image.startsWith("/api/broadcast/pic/") ? "/net/sync/broadcast/pic/" + encodeURIComponent(t.key) : t.image && t.image.startsWith("http") ? t.image : "";
     const pct = Math.round((t.progress || 0) * 100);
     const dlBtn = !av || !ready || !it ? "" : here ? `<span class="bc-here">On phone</span><button class="btn sm bc-del" data-bc-del="${esc(t.key)}" aria-label="Delete it from the phone">🗑</button>`
-      : dl ? `<span class="bc-here">⬇ ${dl.total > 0 ? Math.round(100 * dl.done / dl.total) + "%" : "…"}</span>` : `<button class="btn sm" data-bc-get="${esc(t.key)}">⬇ Get${it.file_size ? " · " + fmtSize(it.file_size) : ""}</button>`;
+      : dl ? `<span class="bc-here">⬇ ${dl.total > 0 ? Math.round(100 * dl.done / dl.total) + "%" : "…"}</span>` : `${streamBtn(it)}<button class="btn sm" data-bc-get="${esc(t.key)}">⬇ Get${it.file_size ? " · " + fmtSize(it.file_size) : ""}</button>`;
     const doneBtn = ready ? `<button class="btn sm bc-done ${t.done ? "on" : ""}" data-bc-done="${esc(t.key)}" aria-label="${t.done ? "Finished: tap if you haven't" : "I've finished it"}">✓</button>` : "";
     return `<div class="nz-card bc-card ${av ? "vid" : ""} ${ready ? "" : "pending"} ${t.soon || t.why === "grace" ? "leaving" : ""}">
       <button class="bc-hit" ${ready ? `data-bc-open="${esc(t.key)}"` : "disabled"}>
@@ -242,7 +242,8 @@ const BroadcastTab = (() => {
       const it = S.items[th.item_id];
       if (it && onPhone(it)) return Reader.start(it);
       if (!it) return toast("Sync first: the phone doesn't know this video yet.");
-      const go = await askKeep("Get it on the phone?", `Videos play from the phone once they're downloaded${it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}. They leave the phone when your computer removes them.`, [["⬇ Get it", true, "primary"], ["Not now", false]]);
+      const go = await askKeep("Get it on the phone?", `Videos play from the phone once they're downloaded${it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}. They leave the phone when your computer removes them.`, [...(canStream(it) ? [["▶ Stream", "stream", "primary"]] : []), ["⬇ Get it", true, canStream(it) ? "" : "primary"], ["Not now", false]]);
+      if (go === "stream") return streamIt(it);
       if (go) { await getFile(it); render($("#view")); }
     }
   });

@@ -251,8 +251,22 @@ const Ipt = (() => {
       setTimeout(refresh, 1500);
     } catch (e) { for (const id of ids) delete marks[String(id)]; ST = JSON.parse(before); paint(); toast(e.message); }
   }
+  /* a show about to be downloaded: keep it, or delete it once watched? Asked once per show and person, as on the computer
+     (shows.py). false = cancelled. A computer that's asleep, or too old to know, isn't asked about: the download goes ahead. */
+  async function ensureAfter(title) {
+    let had;
+    try { had = (await api("GET", "/sync/shows/after?title=" + encodeURIComponent(title))).rule; } catch (e) { return true; }
+    if (had) return true;
+    const rule = await askKeep(`When you've finished “${title}”`, "Keep it till further notice, or delete it? A deleted show still waits until its torrents have seeded for 3 weeks.",
+      [["📌 Keep it", "keep"], ["🗑 Delete when finished", "delete"]]);
+    if (!rule) return false;
+    await api("POST", "/sync/shows/after", { title, rule });
+    return true;
+  }
   async function approve(itemId, optionId, dismiss, mode) {
     try {
+      const it = S.items[itemId];
+      if (!dismiss && it && it.kind === "tv" && !(await ensureAfter(it.series || it.title))) return;
       const r = await send("approve", dismiss ? { item_id: +itemId, dismiss: true } : { item_id: +itemId, option_id: String(optionId), ...(mode ? { mode } : {}) });
       if (r.queued) return toast(QUEUED);
       if (r.status) { ST = ST || { items: {} }; ST.items = ST.items || {}; ST.items[String(itemId)] = r.status; keep("ipt-status.json", ST); }
@@ -382,7 +396,7 @@ const Ipt = (() => {
     let body = { ...r };
     if (needsScope(r)) {
       const sc = await askScope(r.title, null, { year: r.year, url: r.link });
-      if (!sc) return null;
+      if (!sc || !(await ensureAfter(r.title))) return null;
       body.want_scope = sc;
     }
     const res = await send("wish", body);
@@ -486,6 +500,6 @@ const Ipt = (() => {
     if (ok) { await flush(); if (!load("iptq-topic.json", null) || now() - (afterSync.learnt || 0) > 86400) { afterSync.learnt = now(); learnTopic(); } }
     else if (queue().length) repost();
   }
-  return { send, flush, afterSync, queue, entry, head, coming, watch, refresh, wish, askScope, seeding: (fill) => { seedFill = fill; return seeding(fill); },
+  return { ensureAfter, send, flush, afterSync, queue, entry, head, coming, watch, refresh, wish, askScope, seeding: (fill) => { seedFill = fill; return seeding(fill); },
     unwatchSeeding: () => { seedFill = null; }, QUEUED, _topic: topic, _storage: storageHtml };
 })();

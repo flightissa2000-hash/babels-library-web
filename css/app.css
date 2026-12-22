@@ -2244,7 +2244,7 @@ html[data-g-tab=catalogue] .top .sync-pill,html[data-g-tab=news] .top .sync-pill
 [data-theme=gruvbox] .qp-tile,[data-theme=gruvbox] .qp-sliders,[data-theme=gruvbox] .qp-n{border-radius:6px}
 [data-theme=wordtown] .qp-tile{border-width:3px}
 [data-theme=eink] .qp-tile.on{background:#000;color:#fff}
-.qp .ka-card{background:linear-gradient(var(--surface),var(--surface)),var(--bg);box-shadow:0 -10px 30px rgba(0,0,0,.35)}
+.keep-ask .ka-card{background:linear-gradient(var(--surface),var(--surface)),var(--bg);box-shadow:0 -10px 30px rgba(0,0,0,.35)}
 
 /* ---------------------------------------------------------------- the browser's start page: bookmarks (two even columns that never run off the page) */
 .hm-h{display:flex;align-items:baseline;gap:8px;margin:18px 2px 10px}

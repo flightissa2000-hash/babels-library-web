@@ -164,7 +164,7 @@ const AnimeTab = (() => {
     const line = { ready: p > 0 && p < 92 ? `${p}% watched` : here ? "On the phone" : "In your library", watched: "Finished",
                    downloading: `Computer downloading… ${qp}%`, queued: "Waiting for qBittorrent" }[c.state] || "";
     const dlBtn = !playable || !it ? "" : here ? `<span class="bc-here">On phone</span><button class="btn sm bc-del" data-an-del="${c.item}" aria-label="Delete it from the phone">🗑</button>`
-      : dl ? `<span class="bc-here">⬇ ${dl.total > 0 ? Math.round(100 * dl.done / dl.total) + "%" : "…"}</span>` : `<button class="btn sm" data-an-play="${c.item}">⬇ Get${it.file_size ? " · " + fmtSize(it.file_size) : ""}</button>`;
+      : dl ? `<span class="bc-here">⬇ ${dl.total > 0 ? Math.round(100 * dl.done / dl.total) + "%" : "…"}</span>` : `${streamBtn(it)}<button class="btn sm" data-an-play="${c.item}">⬇ Get${it.file_size ? " · " + fmtSize(it.file_size) : ""}</button>`;
     return `<div class="nz-card bc-card vid an-ep st-${c.state} ${c.leaves_at && !c.kept && tags.length ? "leaving" : ""}">
       <button class="bc-hit" ${playable ? `data-an-play="${c.item}"` : "disabled"}>
         <span class="nz-pic"><span class="bc-blank"><i>${c.ep}</i></span>${img(e.cover)}<b class="an-epnum">${c.ep}</b>
@@ -213,7 +213,8 @@ const AnimeTab = (() => {
     if (!it) return toast("The phone doesn't know this episode yet: sync, then try again.");
     if (onPhone(it)) return Reader.start(it);
     if (S.downloads[it.id]) return toast("It's on its way to the phone.");
-    const go = await askKeep("Bring it to the phone?", `Episodes play from the phone once they're downloaded${it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}. They leave the phone when your computer removes them.`, [["⬇ Get it", true, "primary"], ["Not now", false]]);
+    const go = await askKeep("Bring it to the phone?", `Episodes play from the phone once they're downloaded${it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}. They leave the phone when your computer removes them.`, [...(canStream(it) ? [["▶ Stream", "stream", "primary"]] : []), ["⬇ Get it", true, canStream(it) ? "" : "primary"], ["Not now", false]]);
+    if (go === "stream") return streamIt(it);
     if (go) { await getFile(it); redraw(); }
   }
 

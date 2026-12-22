@@ -311,6 +311,28 @@ function askPin(title, text, fields = [["pin", "PIN"]], ok = "OK") {
     w.querySelector("input").focus();
   });
 }
+/* watching from the computer without getting the file first: iPhone and iPad only, and only on the same network. Safari
+   won't let this page (https) load video from an address at home, so the computer gives a link to a player page of its
+   own (stream.py) and that's opened over the app. It keeps the place by itself; the next sync brings it here. */
+const canStream = (it) => WEB && !!S.conn.token && !!it && !!it.has_file && (["tv", "movie"].includes(it.kind) || (it.kind === "broadcast" && it.format === "video"));
+const streamBtn = (it, cls = "sm") => (canStream(it) ? `<button class="btn ${cls}" data-stream="${it.id}">▶ Stream</button>` : "");
+function streamIt(it) {
+  const after = it.kind !== "tv" || !inSeries(it) ? [] : Object.values(S.items).filter((x) => x.kind === "tv" && x.has_file && !isCopy(x) && inSeries(x) && seriesKey(x.series) === seriesKey(it.series)).sort(seriesOrder);
+  const then = after.slice(after.findIndex((x) => x.id === it.id) + 1).map((x) => x.id).slice(0, 50);
+  const w = document.createElement("div");
+  w.className = "keep-ask";
+  w.innerHTML = `<div class="ka-card" role="dialog"><h3>${esc(it.title || "")}</h3><p class="st-say">Asking your computer…</p><div class="ka-row"><button class="btn" data-x>Cancel</button></div></div>`;
+  w.onclick = (e) => { if (e.target === w || e.target.closest("[data-x], a")) setTimeout(() => w.remove(), 0); };
+  document.body.append(w);
+  // (a link to tap, not a window opened by itself: Safari blocks those once something has been waited for)
+  api("POST", "/sync/stream", { id: it.id, then }).then(({ url }) => {
+    w.querySelector(".st-say").textContent = "Plays from your computer, so this only works on your home Wi-Fi. Your place is kept.";
+    const a = document.createElement("a"); a.className = "btn primary"; a.href = url; a.target = "_blank"; a.rel = "noopener"; a.style.textDecoration = "none"; a.textContent = "▶ Open the player";
+    w.querySelector(".ka-row").prepend(a);
+  }).catch((e) => { w.querySelector(".st-say").textContent = e.offline ? "Your computer can't be reached. Is it on?" : e.message === "not found" ? "Babel on your computer needs its update first." : e.message; w.querySelector("[data-x]").textContent = "OK"; });
+}
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-stream]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const it = S.items[b.dataset.stream]; if (it) streamIt(it); }, true);
+
 function askKeep(title, text, answers) {
   return new Promise((done) => {
     const w = document.createElement("div");
@@ -1960,7 +1982,8 @@ function openSheet(id) {
       <div class="btns">
         ${here ? `<button class="btn primary" data-open="${it.id}">▶ ${verb(it)}</button>` : ""}
         ${dl ? `<div style="flex:1 1 100%"><div class="dlbar" data-dlbar="${dlIt.id}"><i style="width:${st && st.total > 0 ? 100 * st.done / st.total : 3}%"></i></div><small class="hint">Starting…</small></div><button class="btn sm" data-cancel="${dlIt.id}">Cancel</button>` : ""}
-        ${(!here || more) && !dl && it.has_file ? `<button class="btn ${here ? "" : "primary"}" data-get="${it.id}">⬇ Get from computer${!rc && it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}</button>` : ""}
+        ${streamBtn(it, here ? "" : "primary")}
+        ${(!here || more) && !dl && it.has_file ? `<button class="btn ${here || canStream(it) ? "" : "primary"}" data-get="${it.id}">⬇ Get from computer${!rc && it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}</button>` : ""}
         ${it.audio_status === "ready" ? `<button class="btn ${here ? "" : "primary"}" data-listen-open="${it.id}">🎧 Listen${(() => { const ap = Listen.posOf(it); return ap && !ap.done && (ap.ch || ap.t > 20) ? " (carry on)" : ""; })()}</button><span data-ab-slot style="display:contents">${Listen.sheetButton(it)}</span>` : ""}
         ${!it.has_file && it.audio_status !== "ready" ? `<span class="hint">${it.wanted ? "On your wishlist." : it.physical ? "A physical copy (no file)." : "No file on the computer."}</span>` : ""}
       </div>
