@@ -132,7 +132,7 @@ const Ipt = (() => {
     if (live && onPaint) polling = setTimeout(refresh, 4000);
     return ST;
   }
-  function paint() { if (onPaint) try { onPaint(); } catch (e) {} }
+  function paint() { if (onPaint) try { onPaint(); } catch (e) { console.error("shopping list", e); } }
   // (the catalogue's shopping list says what to repaint when something changes; null when it's closed)
   function watch(fn) { onPaint = fn; if (fn) refresh(); else clearTimeout(polling); }
 
@@ -161,23 +161,50 @@ const Ipt = (() => {
         ${o.reason ? `<small class="ipt-why">${esc(o.reason)}</small>` : ""}${/pdf/i.test(o.format || "") ? `<small class="ipt-why">A PDF: these always wait for your OK</small>` : ""}
         ${warn(o.space_warning)}${buttons}</div>`; }).join("")}
         <button class="btn sm" data-ipt-dismiss="${id}">None of these</button></div>`;
-  // one entry on the yellow pad: what it is, where its check stands, and (waiting for you) the choices
-  function entry(i) {
-    own();
-    const s = stOf(i.id), st = (s && s.state) || "idle";
-    const qCheck = queuedFor((x) => x.op === "check" && (x.args.all || +x.args.item_id === +i.id));
-    const qApprove = queuedFor((x) => x.op === "approve" && +x.args.item_id === +i.id);
-    const qWish = !!i._qid;
-    const sc = i.want_scope;
-    const sub = [byline(i), isTv(i) ? scopeText(sc) + (sc && sc.airing ? " · new episodes as they air" : "") : ""].filter(Boolean).join(" · ");
-    let line = "";
-    if (qWish || qCheck || qApprove) line = `<span class="ipt-st st-queued">⏳ ${esc(QUEUED)}</span>`;
-    else if (st !== "idle") line = `<span class="ipt-st st-${esc(st)}">${esc(LABEL[st] || st)}${st === "downloading" && s.progress != null ? ` ${Math.round(s.progress * 100)}%` : ""}${s.message ? ` · <i>${esc(s.message)}</i>` : ""}</span>`;
-    const bar = st === "downloading" && s.progress != null ? `<span class="ipt-bar"><i style="width:${Math.round(s.progress * 100)}%"></i></span>` : "";
-    const opts = st === "pending" && !qApprove && (s.options || []).length ? optsHtml(i.id, s.options) : "";
+  /* one entry of the list: its poster, what it is, where its check stands, and (waiting for you) the choices.
+     i = the wanted item; e = the computer's word on it; a show already arriving has no wanted item any more (i = null) */
+  const KIND = { book: "Book", graphic: "Comic", movie: "Film", tv: "Show" };
+  const KINDS = [["", "Everything"], ["book", "Books"], ["graphic", "Comics & manga"], ["movie", "Films"], ["tv", "Shows"]];
+  const GROUPS = [["choose", "Needs your choice", "Approve one, or say none of these"], ["moving", "On its way", ""], ["todo", "To get", "Press Check to look for them"], ["missing", "Not found yet", "Try again another day"], ["plan", "Plan to watch", "For later: these aren't looked for"]];
+  let kind = "";
+  const planned = (i) => !!(i && i.want_scope && i.want_scope.plan);
+  function groupOf(i, e) {
+    if (planned(i)) return "plan";
+    const st = (e && e.state) || "idle";
+    return st === "idle" ? "todo" : st === "pending" ? "choose" : ["searching", "found", "downloading", "done"].includes(st) ? "moving" : "missing";
+  }
+  function entry({ i, e }) {
+    const id = i ? i.id : e.item_id, kd = i ? i.kind : e.kind, title = i ? i.title : e.title || "", tv = kd === "tv", st = (e && e.state) || "idle", sc = i ? i.want_scope : e.scope;
+    const qCheck = queuedFor((x) => x.op === "check" && (x.args.all || +x.args.item_id === +id)), qApprove = queuedFor((x) => x.op === "approve" && +x.args.item_id === +id), qWish = !!(i && i._qid);
+    const seasons = tv ? scopeText(sc) + (sc && sc.airing ? " · new episodes as they air" : "") : "";
+    const line = qWish || qCheck || qApprove ? `<span class="ipt-st st-queued">⏳ ${esc(QUEUED)}</span>`
+      : st !== "idle" && !planned(i) ? `<span class="ipt-st st-${esc(st)}">${esc(LABEL[st] || st)}${st === "downloading" && e.progress != null ? ` ${Math.round(e.progress * 100)}%` : ""}${e.message ? ` · <i>${esc(e.message)}</i>` : ""}</span>` : "";
+    const bar = st === "downloading" && e.progress != null ? `<span class="ipt-bar"><i style="width:${Math.round(e.progress * 100)}%"></i></span>` : "";
     const busy = LIVE.includes(st) || qCheck || qWish;
-    return `<li class="ipt-e"><button class="ipt-cov" data-item="${i.id}" aria-hidden="true" tabindex="-1">${cover(i, false)}</button><button data-item="${i.id}"><b>${esc(i.title)}</b><small>${esc(sub)}</small></button>${line}${bar}${opts}
-      <span class="ipt-acts">${busy ? "" : `<button class="ipt-a" data-ipt-check="${i.id}">${st === "idle" ? "Check" : "Check again"}</button>`}${isTv(i) && !qWish ? `<button class="ipt-a" data-ipt-scope="${i.id}">Seasons…</button>` : ""}</span></li>`;
+    return `<li class="ipt-e shop-card ${i ? "" : "ipt-coming"}"><button class="ipt-cov" ${i ? `data-item="${id}"` : "disabled"} aria-label="${esc(title)}">${cover(i || showCoverOf(e), false)}</button>
+      <div class="shop-main"><span class="shop-kind k-${esc(kd)}">${KIND[kd] || "Item"}</span><${i ? `button data-item="${id}"` : "span"} class="shop-t">${esc(title)}</${i ? "button" : "span"}><small class="shop-by">${esc([i ? byline(i) : "Episodes are already here; more to come", seasons].filter(Boolean).join(" · "))}</small>${line}${bar}
+        <span class="ipt-acts">${planned(i) ? `<button class="shop-b go" data-ipt-follow="${id}">▶ Watch & follow</button>` : busy ? "" : `<button class="shop-b" data-ipt-check="${id}">${st === "idle" ? "Check" : "Check again"}</button>`}${tv && i && !qWish && !planned(i) ? `<button class="shop-b" data-ipt-scope="${id}">Seasons…</button>` : ""}${tv && !planned(i) && !qWish && e ? Shows.afterChip((i && i.series) || title, e.after) : ""}${i ? (tv || qWish ? "" : `<button class="shop-b quiet" data-ipt-own="${id}">I own it</button>`) : `<button class="shop-b quiet" data-ipt-stop="${id}">Stop</button>`}</span></div>
+      ${i && !qWish ? `<button class="shop-x" data-ipt-off="${id}" aria-label="Take ${esc(title)} off your list">✕</button>` : ""}${st === "pending" && !qApprove && (e.options || []).length ? optsHtml(id, e.options) : ""}</li>`;
+  }
+  /* the whole list, in the order it needs you */
+  function list(wished) {
+    own();
+    const all = [...wished.map((i) => ({ i, e: stOf(i.id) })), ...comingList().filter((s) => !wished.some((i) => +i.id === +s.item_id)).map((e) => ({ i: null, e }))], kindOf = (x) => (x.i ? x.i.kind : x.e.kind);
+    if (!all.length) return `<div class="shop-empty"><b>Nothing on your list yet</b><p>Browse the departments: “＋ Add to list” on a book or film, “Plan to watch” or “Watch & follow” on a show.</p></div>`;
+    if (kind && !all.some((x) => kindOf(x) === kind)) kind = "";
+    const l = all.filter((x) => !kind || kindOf(x) === kind);
+    return `${head(wished)}<div class="shop-kinds">${KINDS.filter(([k]) => !k || all.some((x) => kindOf(x) === k)).map(([k, n]) => `<button class="${kind === k ? "on" : ""}" data-ipt-kind="${k}">${n} <b>${k ? all.filter((x) => kindOf(x) === k).length : all.length}</b></button>`).join("")}</div>
+      ${GROUPS.map(([g, n, why]) => { const m = l.filter((x) => groupOf(x.i, x.e) === g); return m.length ? `<section class="shop-sec g-${g}"><h2>${n} <b>${m.length}</b>${why ? `<small>${why}</small>` : ""}</h2><ol>${m.map(entry).join("")}</ol></section>` : ""; }).join("")}`;
+  }
+  async function offList(id) {
+    const it = S.items[id]; if (!it) return;
+    if (!(await askKeep(`Take “${it.title}” off your list?`, "It isn't looked for any more. Nothing in your library changes.", [["Take it off", true, "danger"], ["Keep it", false]]))) return;
+    try { await api("POST", `/sync/item/${+id}/remove`, {}); delete S.items[id]; saveLibrary(true); paint(); toast("Off your list"); sync(); }
+    catch (e) { toast(e.offline ? "This needs your computer: it can't be reached." : e.message); }
+  }
+  async function ownIt(id) {
+    try { await api("POST", `/sync/item/${+id}/own`, {}); const it = S.items[id]; if (it) { it.wanted = 0; it.physical = 1; } saveLibrary(true); paint(); toast("On your shelf as a physical copy"); sync(); }
+    catch (e) { toast(e.offline ? "This needs your computer: it can't be reached." : e.message); }
   }
   // above the list: Check all, and why checks can't run right now (VPN down, not signed in)
   function head(list) {
@@ -203,22 +230,6 @@ const Ipt = (() => {
     const k = String(s.title || "").trim().toLowerCase();
     const ep = Object.values(S.items).find((x) => x.kind === "tv" && x.has_cover && String(x.series || "").trim().toLowerCase() === k);
     return ep ? { ...ep, title: s.title, progress: 0, has_file: 0 } : { id: s.item_id, title: s.title || "", kind: "tv", has_cover: 0 };
-  }
-  function comingRow(s) {
-    const st = s.state || "idle", qCheck = queuedFor((x) => x.op === "check" && (x.args.all || +x.args.item_id === +s.item_id));
-    const sc = s.scope, sub = [scopeText(sc) + (sc && sc.airing ? " · new episodes as they air" : "")].filter(Boolean).join(" · ");
-    const line = qCheck ? `<span class="ipt-st st-queued">⏳ ${esc(QUEUED)}</span>`
-      : st !== "idle" ? `<span class="ipt-st st-${esc(st)}">${esc(LABEL[st] || st)}${st === "downloading" && s.progress != null ? ` ${Math.round(s.progress * 100)}%` : ""}${s.message ? ` · <i>${esc(s.message)}</i>` : ""}</span>` : "";
-    const bar = st === "downloading" && s.progress != null ? `<span class="ipt-bar"><i style="width:${Math.round(s.progress * 100)}%"></i></span>` : "";
-    const opts = st === "pending" && (s.options || []).length ? optsHtml(s.item_id, s.options) : "";
-    const busy = LIVE.includes(st) || qCheck;
-    return `<li class="ipt-e ipt-coming"><span class="ipt-cov">${cover(showCoverOf(s), false)}</span><span class="ipt-ct"><b>${esc(s.title || "")}</b><small>${esc(sub)}</small></span>${line}${bar}${opts}
-      <span class="ipt-acts">${busy ? "" : `<button class="ipt-a" data-ipt-check="${s.item_id}">Check</button>`}<button class="ipt-a" data-ipt-stop="${s.item_id}">Stop</button></span></li>`;
-  }
-  function coming() {
-    const l = comingList();
-    return l.length ? `<div class="ipt-cin"><div class="ct-pad-top"><b>Still coming in</b><span>${l.length}</span></div>
-      <p class="ipt-cin-lead">Shows that have started arriving; new seasons and episodes keep coming until you stop them.</p><ol>${l.map(comingRow).join("")}</ol></div>` : "";
   }
   async function stop(itemId) {
     const s = stOf(itemId);
@@ -265,14 +276,14 @@ const Ipt = (() => {
   }
   async function approve(itemId, optionId, dismiss, mode) {
     try {
-      const it = S.items[itemId];
-      if (!dismiss && it && it.kind === "tv" && !(await ensureAfter(it.series || it.title))) return;
+      const it = S.items[itemId] || stOf(itemId) || ((Shows._air() || {}).shows || []).find((x) => +x.item_id === +itemId);
+      if (!dismiss && it && (it.kind === "tv" || it.season) && it.mine !== false && !(await ensureAfter(it.series || it.title))) return;
       const r = await send("approve", dismiss ? { item_id: +itemId, dismiss: true } : { item_id: +itemId, option_id: String(optionId), ...(mode ? { mode } : {}) });
       if (r.queued) return toast(QUEUED);
       if (r.status) { ST = ST || { items: {} }; ST.items = ST.items || {}; ST.items[String(itemId)] = r.status; keep("ipt-status.json", ST); }
       toast(dismiss ? "Taken off the list of choices" : mode === "pack" ? "The whole collection is downloading" : "Sent to download");
       paint();
-      setTimeout(refresh, 1500);
+      setTimeout(refresh, 1500); Shows.changed();
     } catch (e) { toast(e.message); }
   }
 
@@ -394,7 +405,7 @@ const Ipt = (() => {
   /* add to the shopping list (the catalogue's ＋ button): → {id} | {queued: true}; null if the question was cancelled */
   async function wish(r) {
     let body = { ...r };
-    if (needsScope(r)) {
+    if (needsScope(r) && !r.want_scope) {
       const sc = await askScope(r.title, null, { year: r.year, url: r.link });
       if (!sc || !(await ensureAfter(r.title))) return null;
       body.want_scope = sc;
@@ -489,6 +500,10 @@ const Ipt = (() => {
     const a = t.closest("[data-ipt-approve]"); if (a) return approve(a.dataset.iptApprove, a.dataset.opt, false, a.dataset.mode || "");
     const d = t.closest("[data-ipt-dismiss]"); if (d) return approve(d.dataset.iptDismiss, null, true);
     const sc = t.closest("[data-ipt-scope]"); if (sc) return changeScope(sc.dataset.iptScope);
+    const kd = t.closest("[data-ipt-kind]"); if (kd) { kind = kd.dataset.iptKind; return paint(); }
+    const of = t.closest("[data-ipt-off]"); if (of) return offList(of.dataset.iptOff);
+    const ow = t.closest("[data-ipt-own]"); if (ow) return ownIt(ow.dataset.iptOwn);
+    const fo = t.closest("[data-ipt-follow]"); if (fo) { const i = S.items[fo.dataset.iptFollow]; if (i) Shows.put({ title: i.title, cat: "tv", year: i.year || "", link: i.url || "", authors: [], list: "planned" }, "watching"); return; }
     const so = t.closest("[data-ipt-stop]"); if (so) return stop(so.dataset.iptStop);
     const rm = t.closest("[data-sd-rm]"); if (rm) return seedAct("remove", rm.dataset.sdRm);
     const un = t.closest("[data-sd-undo]"); if (un) return seedAct("undo", un.dataset.sdUndo);
@@ -500,6 +515,6 @@ const Ipt = (() => {
     if (ok) { await flush(); if (!load("iptq-topic.json", null) || now() - (afterSync.learnt || 0) > 86400) { afterSync.learnt = now(); learnTopic(); } }
     else if (queue().length) repost();
   }
-  return { ensureAfter, send, flush, afterSync, queue, entry, head, coming, watch, refresh, wish, askScope, seeding: (fill) => { seedFill = fill; return seeding(fill); },
+  return { ensureAfter, send, flush, afterSync, queue, list, options: optsHtml, watch, refresh, wish, askScope, seeding: (fill) => { seedFill = fill; return seeding(fill); },
     unwatchSeeding: () => { seedFill = null; }, QUEUED, _topic: topic, _storage: storageHtml };
 })();

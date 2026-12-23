@@ -265,6 +265,7 @@ window.Native = {
     if (Reader.open) return Reader.back();
     if (!$("#sheet").hidden) { closeSheet(); return true; }
     if (S.tab === "broadcast" && typeof AnimeTab !== "undefined" && AnimeTab.back()) return true;     // a show's page in the Anime tab: one step back
+    if (S.tab === "catalogue" && Catalogue.back()) return true;
     if (S.tab !== "home") { setTab("home"); return true; }
     return false;
   },

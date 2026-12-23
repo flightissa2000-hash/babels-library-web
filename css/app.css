@@ -2683,3 +2683,105 @@ html[data-g-tab=news] .bc-err{border-left-color:#c4301c;background:rgba(196,48,2
 .ipt-sea input{width:20px;height:20px;flex:none}
 .ipt-sea em{font-style:normal;font-size:.76rem;padding:1px 6px;border-radius:999px;background:var(--line);color:var(--ink-soft)}
 .ipt-stext{width:100%;max-width:220px;padding:8px 10px;border-radius:10px;border:var(--btn-border,1px solid var(--line));background:var(--surface);color:var(--ink);font-size:1rem}
+
+/* ---------------------------------------------------------------- the catalogue, 2026-12-22: the computer's new layout, phone-sized */
+.ct-find{display:flex;margin:8px -14px 0;padding:8px 12px;background:#2a2118}
+.ct-find input{flex:1;min-width:0;height:42px;border:0;border-radius:4px 0 0 4px;padding:0 12px;background:#fffdf6;color:#2a2118;font:16px "Archivo Narrow",sans-serif;-webkit-appearance:none;appearance:none}
+.ct-find input::placeholder{color:#7a6345}
+.ct-find button{border:0;border-radius:0 4px 4px 0;padding:0 16px;background:#f2c14e;color:#2a2118;font:700 .95rem "Archivo Narrow",sans-serif}
+.ct-mast:has(.ct-find){border-bottom:0}
+.ct-tabs{padding-top:14px}
+.ct-tabs button{height:44px;padding:0 14px}
+.ct-tabs .ct-gap{flex:none;width:10px}
+.ct-tabs .ct-count[hidden]{display:none}
+.ct-back{display:inline-block;margin:0 0 10px;padding:8px 0;border:0;background:none;color:#1f3d8a;font:700 .95rem "Archivo Narrow",sans-serif}
+.ct-rowh{display:flex;align-items:baseline;gap:8px;margin:0 0 4px;padding-bottom:6px;border-bottom:2px solid #2a2118}
+.ct-rowh h2{margin:0;font:400 1.2rem/1.15 Anton,Impact,sans-serif;letter-spacing:.02em;color:#2a2118}
+.ct-rowh small{flex:1;min-width:0;color:#5a4630;font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-rowh button{flex:none;margin-left:auto;min-height:32px;padding:4px 10px;border:1.5px solid #2a2118;border-radius:4px;background:#fffdf4;color:#2a2118;font:700 .82rem "Archivo Narrow",sans-serif}
+.ct-row{margin:0 0 24px}
+.ct-strip{display:flex;margin:0 -12px;padding:0 12px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ct-strip::-webkit-scrollbar{display:none}
+.ct-strip>.ct-card{flex:0 0 156px;scroll-snap-align:start;border-bottom:0;border-right:1px dotted rgba(42,33,24,.4)}
+.ct-strip>.ct-card:last-child{border-right:0}
+.ct-row.all .ct-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin:0;padding:0;overflow:visible}
+.ct-row.all .ct-card{border-bottom:1px dotted rgba(42,33,24,.4)}
+.ct-foot>span{min-width:0}
+.ct-genres{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 12px}
+.ct-genres button,.shop-kinds button{min-height:36px;padding:5px 13px;border:1.5px solid #2a2118;border-radius:18px;background:#fffdf4;color:#2a2118;font:700 .9rem "Archivo Narrow",sans-serif}
+.ct-genres button.on,.shop-kinds button.on{background:#1f3d8a;border-color:#1f3d8a;color:#fff}
+.ct-years{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:10px;border:2px dashed #b9a57f;color:#2a2118;font:.95rem "Archivo Narrow",sans-serif}
+.ct-years[hidden]{display:none}
+.ct-years input{width:5em;height:36px;padding:0 6px;border:1.5px solid #2a2118;border-radius:4px;background:#fffdf6;color:#2a2118;font:16px "Archivo Narrow",sans-serif}
+.ct-years button{min-height:34px;padding:4px 10px;border:1.5px solid #2a2118;border-radius:4px;background:#f7f0de;color:#2a2118;font:700 .82rem "Archivo Narrow",sans-serif}
+.ct-years>button:not([type]){background:#f2c14e}
+.ct-years span{display:flex;flex-wrap:wrap;gap:6px}
+.ct-restock .btn{color:#2a2118;background:#fffdf4;border:1.5px solid #2a2118}
+.ct-fold{margin:10px 0;border-top:1px solid var(--line)}.ct-fold summary{padding:10px 0 4px;font-weight:700}
+.shb{display:inline-flex;flex-wrap:wrap;gap:6px}
+.shb button,.shb-on{min-height:32px;display:inline-flex;align-items:center;padding:4px 10px;border:1.5px solid #2a2118;border-radius:4px;font:700 .8rem "Archivo Narrow",sans-serif;white-space:nowrap;color:#2a2118}
+.shb-plan{background:#fffdf4}.shb-go{background:#f2c14e}.shb-on{border-color:transparent!important;background:#d9e8c8;color:#2f5a2a!important}
+.shb button:disabled,.shop-b:disabled{opacity:.5}
+/* the Shopping list and Still airing */
+.shop,#airBox{color:#2a2118;font-family:"Archivo Narrow",sans-serif}
+.shop-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.shop-head h2{margin:0;font:400 1.5rem/1 Anton,Impact,sans-serif;color:#c4301c}
+.shop-b,.aft{min-height:36px;padding:5px 12px;border:1.5px solid #2a2118;border-radius:4px;background:#fffdf4;color:#2a2118;font:700 .86rem "Archivo Narrow",sans-serif}
+.shop-b.go{background:#f2c14e}
+.shop-b.quiet{border-color:transparent;background:none;color:#5a4630;text-decoration:underline;padding:5px 6px}
+.aft{border-color:#2a211850;background:none;color:#5a4630;text-align:left}.aft.none{border-style:dashed}.aft.delete{color:#a32715;border-color:#c4301c66}
+#sheet .aft{color:var(--ink);border-color:var(--line);margin-top:8px}
+.shop-kinds{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 16px}.shop-kinds b{opacity:.65}
+.shop-sec{margin:0 0 22px}
+.shop-sec h2{display:flex;align-items:baseline;gap:7px;margin:0 0 10px;padding-bottom:5px;border-bottom:2px solid #2a2118;font:700 1.1rem "Libre Baskerville",serif;color:#2a2118}
+.shop-sec h2 b{font:700 .95rem "Archivo Narrow",sans-serif;color:#7a6345}
+.shop-sec h2 small{margin-left:auto;font:.8rem "Archivo Narrow",sans-serif;color:#7a6345;text-align:right}
+.shop-sec.g-choose h2{border-color:#c4301c;color:#c4301c}
+.shop-sec ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:0;padding:0;list-style:none;align-items:start}
+.shop-card{position:relative;display:grid;grid-template-columns:92px minmax(0,1fr);background:#fffdf4;border:1.5px solid #2a211855;border-radius:6px;box-shadow:2px 3px 0 #2a21181c}
+.shop-card .ipt-cov{width:100%;max-width:none;height:auto;padding:0;border:0;background:none;align-self:stretch;min-height:138px;border-radius:5px 0 0 5px;overflow:hidden}
+.shop-card .ipt-cov .cov{display:grid;width:100%;max-width:none;min-height:138px;height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none;border:0}
+.shop-card .ipt-cov .cov img{width:100%;height:100%;object-fit:cover}
+.shop-main{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:10px 10px 10px 12px}
+.shop-kind{padding:1px 8px;border-radius:3px;font-weight:700;font-size:.74rem;color:#fff;background:#6b5638}
+.shop-kind.k-graphic{background:#8a3d7a}.shop-kind.k-movie{background:#a8501a}.shop-kind.k-tv{background:#1f3d8a}
+.shop-t{padding:0 26px 0 0;border:0;background:none;text-align:left;font:700 1rem/1.25 "Libre Baskerville",serif;color:#2a2118}
+.shop-by{color:#5a4630;font-size:.86rem}
+.shop-card .ipt-st{font-size:.86rem}
+.shop-card .ipt-bar{width:100%}
+.shop-card .ipt-acts{flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:6px}
+.shop-card .ipt-opts,.air-row .ipt-opts{grid-column:1/-1;margin:0;padding:10px;border-top:2px solid #c4301c40;background:#fff6ea}
+.shop-x{position:absolute;top:2px;right:2px;width:36px;height:36px;border:0;background:none;color:#7a6345;font-size:.95rem}
+.shop-empty{padding:40px 16px;text-align:center}.shop-empty b{font:700 1.2rem "Libre Baskerville",serif}
+.shop-note{margin:16px 0;color:#5a4630;font-size:.88rem}
+.shop-bar2{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.ipt-vpn{padding:3px 10px;border-radius:11px;font-weight:700;font-size:.82rem}.ipt-vpn.on{background:#2f7d3a26;color:#1f5d2a}.ipt-vpn.off{background:#c4301c26;color:#a32715}
+.ct-ign p{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;padding:6px 0;border-bottom:1px dotted #2a211850}.ct-ign button{border:0;background:none;color:#1f3d8a;text-decoration:underline;padding:6px 0;font:inherit;flex:none}.ct-ign summary{padding:8px 0;color:#5a4630}
+.ipt-state{display:inline-block;padding:2px 10px;border-radius:10px;font:700 .84rem "Archivo Narrow",sans-serif;background:#1f3d8a18}
+.ipt-state.s-downloading,.ipt-state.s-found,.ipt-state.s-done{background:#2f7d3a26;color:#1f5d2a}.ipt-state.s-pending{background:#c4301c26;color:#a32715}.ipt-state.s-searching{background:#e8b10044;color:#5a4300}
+.air-row{display:grid;grid-template-columns:104px minmax(0,1fr);margin:0 0 14px;background:#fffdf4;border:2px solid #2a2118;border-radius:6px;box-shadow:3px 3px 0 #2a211826;overflow:hidden}
+.air-row.new{border-color:#c4301c}
+.air-pic{position:relative;min-height:152px;padding:0;border:0;border-right:2px solid #2a2118;border-bottom:2px solid #2a2118;background:#1f3d8a;overflow:hidden}
+.air-pic i{position:absolute;inset:0;display:grid;place-items:center;padding:8px;color:#f7f0de;font:400 .92rem/1.15 Anton,Impact,sans-serif;text-align:center}
+.air-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.air-main{padding:10px 12px;min-width:0}
+.air-main h3{margin:0 0 4px;font:700 1.08rem/1.22 "Libre Baskerville",serif;color:#2a2118}
+.air-by,.air-kind{display:inline-block;margin:0 6px 2px 0;padding:1px 9px;border-radius:10px;background:#1f3d8a18;color:#1f3d8a;font-weight:700;font-size:.78rem}.air-kind{border-radius:4px;background:#e0b4e8;color:#3d1b46}
+.air-nx,.air-sn{margin:4px 0 0;font-size:.92rem;color:#5a4630}.air-nx b{color:#1f3d8a}.air-nx em{font-style:normal;font-weight:700;color:#c4301c}.air-sn b{color:#2a2118;margin-right:4px}
+.air-strip{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px 0}
+.air-strip em{align-self:center;font-style:normal}
+.air-strip i{min-width:27px;height:27px;padding:0 4px;display:grid;place-items:center;border:1.5px solid;border-radius:4px;font:700 .8rem "Archivo Narrow",sans-serif}
+.air-strip .have{background:#2f7d3a;border-color:#2f7d3a;color:#fff}.air-strip .sent{background:#f2c14e;border-color:#a87d00;color:#4a3700}.air-strip .miss{background:#fff;border-color:#c4301c;color:#c4301c}.air-strip .seen{background:#2a211812;border-color:#2a211840;color:#2a2118a0}.air-strip .soon{border-color:#2a211840;border-style:dashed;color:#2a2118a0}
+.air-st{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;padding:10px 12px 0}.air-msg{color:#5a4630}
+.air-act{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px;padding:10px 12px 12px}
+.air-add{display:flex;align-items:flex-end;gap:8px;margin:16px 0}.air-add label{flex:1;min-width:0;display:grid;gap:4px}.air-add select{width:100%;height:40px;padding:0 8px;border:1.5px solid #2a2118;border-radius:4px;background:#fffdf4;color:#2a2118;font:16px "Archivo Narrow",sans-serif}
+/* a show's episodes, on its page (in the theme's own colours) */
+.ep-box{margin:0 0 14px;padding:12px;border:var(--card-border,1px solid var(--line));border-radius:var(--radius-sm,10px)}
+.ep-box h4{margin:0 0 6px;font-size:1.05rem}.ep-box details{border-top:1px solid var(--line);padding:4px 0}.ep-box summary{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:36px;line-height:36px;list-style:none}.ep-box summary::-webkit-details-marker{display:none}.ep-box summary b::before{content:"▸ "}.ep-box details[open] summary b::before{content:"▾ "}
+.ep-grid{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.ep-c{min-width:38px;height:38px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--accent,#1f3d8a);border-radius:6px;background:none;color:var(--ink);font:700 .88rem "Archivo Narrow",sans-serif}
+.ep-c.have{background:#2f7d3a;border-color:#2f7d3a;color:#fff}.ep-c.sent{background:#f2c14e;border-color:#a87d00;color:#3a2b00}.ep-c.later{border-style:dashed;border-color:var(--ink-soft);opacity:.65}.ep-c:disabled{opacity:.5}
+.ep-key i{min-width:14px;width:14px;height:14px;padding:0;border-radius:3px;vertical-align:-2px}.ep-key i:not(:first-child){margin-left:8px}
+.ep-air{display:flex;align-items:center;gap:8px;min-height:40px;border-top:1px solid var(--line)}.ep-air input{width:20px;height:20px}
+.com{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;margin:8px 0;background:#fffdf4;border:1.5px solid #2a211840;border-radius:6px;overflow:hidden;color:#2a2118}.com.mine{border-color:#2f7d3a}
+.com>div{padding:8px 8px 10px 0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}.com small{color:#5a4630}.com-pic{padding:0;border:0;min-height:102px;background:#2a211820}.com-pic img{width:100%;height:100%;object-fit:cover;display:block}.com-t{padding:0;border:0;background:none;text-align:left;color:#2a2118;font:700 .96rem/1.25 "Libre Baskerville",serif}
