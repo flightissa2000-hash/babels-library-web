@@ -149,7 +149,7 @@ const Listen = (() => {
   });
   audio.addEventListener("play", () => { if (window.Jukebox) try { Jukebox.pauseForVideo(); } catch (e) {} paint(); session(); });
   audio.addEventListener("ended", () => {
-    if (M && L.ch + 1 < M.chapters.length) loadCh(L.ch + 1, 0, true);
+    if (M && L.ch + 1 < M.chapters.length) loadCh(L.ch + 1, 0, !(window.Nap && Nap.atEnd()));
     else { save(true); paint(); }
   });
   // playing but not moving for ~9 s (the phone's player got stuck): the part is opened again at the same place
@@ -314,6 +314,7 @@ const Listen = (() => {
         <button data-ab-skip="30" aria-label="Forward 30 seconds">30↻</button><button data-ab-ch="1" aria-label="Next chapter">⏭</button></div>
       ${!started && p && !p.done && (p.ch || p.t > 20) ? `<p class="hint ab-resume">Carries on from ${M.chapters.length > 1 ? `chapter ${(p.ch || 0) + 1}, ` : ""}${fmt(p.t)}</p>` : ""}
       <div class="ab-rates">${RATES.map((r) => `<button class="${(L.rate || 1) === r ? "on" : ""}" data-ab-rate="${r}">${r}×</button>`).join("")}</div>
+      ${window.Nap ? Nap.row("chapter") : ""}
       <div class="btns ab-acts">
         ${book ? `<button class="btn" data-ab-read>📖 Read along</button>` : ""}
         ${kept ? `<span class="hint">✓ Downloaded</span><button class="btn sm danger" data-ab-rm>Remove from phone</button>`

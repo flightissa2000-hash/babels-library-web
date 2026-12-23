@@ -50,6 +50,7 @@
       <button class="qp-tile ${b.saver ? "on" : ""}" data-qp-saver aria-pressed="${!!b.saver}" aria-label="Power saving. Hold for the battery page"><i>${b.charging ? "⚡" : "🔋"}</i><b>${b.level >= 0 ? b.level + "%" : "Battery"}</b><small>${b.saver ? "Power saving" : b.charging ? "Charging" : "Saving off"}</small></button>
       <button class="qp-tile ${br.auto ? "on" : ""}" data-qp-auto><i>🔆</i><b>Auto</b><small>${br.auto ? "Brightness auto" : "Brightness manual"}</small></button>
       ${st.samsung ? `<button class="qp-tile wide ${dexOn() ? "on" : ""}" data-qp-dex aria-label="Samsung DeX. Hold for screen casting"><i>🖥</i><b>DeX</b><small>${dexOn() ? "On" : "Tap to start"}</small></button>` : ""}
+      ${window.Remote && S.conn.token ? `<button class="qp-tile wide" data-remote><i>📺</i><b>The computer</b><small>What's playing there</small></button>` : ""}
     </div>`;
   }
   function sliders() {
@@ -100,6 +101,7 @@
     const t = e.target;
     if (t.closest?.("#profChip")) { e.stopImmediatePropagation(); e.preventDefault(); return openPanel(); }
     if (!box || !box.contains(t)) return;
+    if (t.closest("[data-remote]")) { close(); return Remote.open(); }
     if (t === box || t.closest("[data-qp-close]")) return close();
     if (t.closest("[data-qp-saver],[data-qp-dex]")) {
       if (held) { held = false; return; }

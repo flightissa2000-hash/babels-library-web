@@ -217,5 +217,7 @@ const Jots = (() => {
   });
   /* the big 🎙: said into an empty box, it's saved straight away (one hand, no reaching) */
   const said = (t) => { if (t) { const x = $("#qText"); if (x) x.value = ""; Z.draft = ""; add(t); toast("Jot saved"); } };
-  return { render, push, merge, query, said, add, list: live };
+  /* from the search over everything: the jots page with those words, and the Keeper opened */
+  function look(q, id) { Journal.page("jots"); const j = get(id); Z.q = q; if (j && j.keep) { Z.open = id; Z.ver = 0; } const f = $(".jt-find"); if (f) f.value = q; paint(); }
+  return { render, push, merge, query, said, add, look, list: live };
 })();

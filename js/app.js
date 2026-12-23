@@ -266,6 +266,10 @@ window.Native = {
     if (!$("#sheet").hidden) { closeSheet(); return true; }
     if (S.tab === "broadcast" && typeof AnimeTab !== "undefined" && AnimeTab.back()) return true;     // a show's page in the Anime tab: one step back
     if (S.tab === "catalogue" && Catalogue.back()) return true;
+    if (S.tab === "browser" && streamIt.from) {        // done watching: back to the show's page, with the new place
+      const f = streamIt.from; setTab(f.tab); if (f.id && S.items[f.id]) openSheet(f.id);
+      setTimeout(() => sync(), 600); return true;
+    }
     if (S.tab !== "home") { setTab("home"); return true; }
     return false;
   },
@@ -312,10 +316,10 @@ function askPin(title, text, fields = [["pin", "PIN"]], ok = "OK") {
     w.querySelector("input").focus();
   });
 }
-/* watching from the computer without getting the file first: iPhone and iPad only, and only on the same network. Safari
-   won't let this page (https) load video from an address at home, so the computer gives a link to a player page of its
-   own (stream.py) and that's opened over the app. It keeps the place by itself; the next sync brings it here. */
-const canStream = (it) => WEB && !!S.conn.token && !!it && !!it.has_file && (["tv", "movie"].includes(it.kind) || (it.kind === "broadcast" && it.format === "video"));
+/* watching from the computer without getting the file first, only on the same network. This page (https) may not load video
+   from an address at home, so the computer gives a link to a player page of its own (stream.py): opened over the app on an
+   iPhone, in Babel's own browser on Android. It keeps the place by itself; the next sync brings it here. */
+const canStream = (it) => !!A && !!S.conn.token && !!it && !!it.has_file && (["tv", "movie"].includes(it.kind) || (it.kind === "broadcast" && it.format === "video"));
 const streamBtn = (it, cls = "sm") => (canStream(it) ? `<button class="btn ${cls}" data-stream="${it.id}">▶ Stream</button>` : "");
 // a show's page: stream the episode you're on (else the first you haven't watched), without opening it first
 function streamNext(list) {
@@ -332,6 +336,12 @@ function streamIt(it) {
   w.innerHTML = `<div class="ka-card" role="dialog"><h3>${esc(it.title || "")}</h3><p class="st-say">Asking your computer…</p><div class="ka-row"><button class="btn" data-x>Cancel</button></div></div>`;
   w.onclick = (e) => { if (e.target === w || e.target.closest("[data-x], a")) setTimeout(() => w.remove(), 0); };
   document.body.append(w);
+  // Android: straight into Babel's browser; Back comes back to where you were
+  if (!WEB) return api("POST", "/sync/stream", { id: it.id, then }).then(({ url }) => {
+    if (!w.isConnected) return;
+    w.remove(); streamIt.from = { tab: S.tab, id: S.sheetId != null && !$("#sheet").hidden ? it.id : null };
+    A.openBrowser(url);
+  }).catch((e) => { w.querySelector(".st-say").textContent = e.offline ? "Your computer can't be reached. Is it on?" : e.message; w.querySelector("[data-x]").textContent = "OK"; });
   // (a link to tap, not a window opened by itself: Safari blocks those once something has been waited for)
   api("POST", "/sync/stream", { id: it.id, then }).then(({ url }) => {
     w.querySelector(".st-say").textContent = "Plays from your computer, so this only works on your home Wi-Fi. Your place is kept.";
@@ -655,7 +665,7 @@ function merge(d, made = {}) {
     if (x.kind === "item") delete S.items[x.ref_id];
     if (x.kind === "annotation") delete S.anns[x.ref_id];
   }
-  S.colls = d.collections || S.colls;
+  if (window.Colls) Colls.take(d); else S.colls = d.collections || S.colls;
   for (const j of d.journal || []) S.journal[j.id] = j;
   if (d.remote !== undefined && d.remote !== S.conn.remote) { S.conn.remote = d.remote || S.conn.remote; pushConn(); }
   if (d.pc) S.conn.pc = d.pc;
@@ -673,6 +683,7 @@ function merge(d, made = {}) {
   if (Array.isArray(d.bookmarks) && A && A.setBookmarks) syncBookmarks(d.bookmarks);
   Prof.apply();          // (what just arrived is the computer's progress: another profile's goes back on top)
   saveLibrary();
+  if (window.Find && Find.on) Find.paint();        // (a new highlight has its number from the computer now)
 }
 // a reading copy remade on the computer (a better converter): the one on the phone is fetched again (once per new size)
 function refreshCopies() {
@@ -935,6 +946,8 @@ function setTab(t) {
   if (t === "news" || t === "catalogue" || t === "broadcast") { if (S.press !== t) { S.press = t; saveState(); } }
   if (t !== "browser" && A && A.browserHide) { A.browserHide(); document.documentElement.classList.remove("bw-on"); }      // (the browser's page waits, out of sight)
   if (t !== "mail" && A && A.widgetsHide) A.widgetsHide();       // (the Mail tab's widgets are put out of sight)
+  if (window.Find) Find.close(true);
+  if (t !== "browser") streamIt.from = null;
   S.tab = t; S.limit = 60;
   // a sheet left open (a News story, an item) would sit over the tabs and the browser: another tab closes it
   if (!$("#sheet").hidden) { $("#sheet").hidden = true; Journal.close(); }
@@ -975,7 +988,7 @@ function render() {
    (the browser itself is its own screen, BrowserActivity) */
 const WIKI = "https://en.wikipedia.org/w/index.php?search=";
 // (the split view's own "other half" page isn't a site you visited)
-function history() { try { return JSON.parse(A ? A.browserHistory() : "[]").filter((x) => /^https?:/.test(x.url || "") && !/^https?:\/\/babel\.invalid\//.test(x.url)); } catch (e) { return []; } }
+function history() { try { return JSON.parse(A ? A.browserHistory() : "[]").filter((x) => /^https?:/.test(x.url || "") && !/^https?:\/\/babel\.invalid\/|^http:\/\/[\d.]+:\d+\/watch\//.test(x.url)); } catch (e) { return []; } }
 /* The browser lives on this tab (Android): with a page open it fills the room beside the app's tabs, and stays as it
    was while you're on other tabs, until ✕ closes it; then the start page below shows again. */
 const browserPage = () => { try { const o = A && !WEB && A.browserOpen && A.browserOpen(); return o ? JSON.parse(o) : null; } catch (e) { return null; } };
@@ -994,7 +1007,7 @@ function placeBrowser() {
   if (S.tab === "mail" && window.MailTab) return MailTab.place();      // (the Mail tab's browser sits in the same room)
   const o = browserPage();
   if (!o || !(o.url || o.alive)) return;
-  if (S.tab !== "browser" || !A || !A.browserShow || document.body.classList.contains("nav-open") || Reader.open) { document.documentElement.classList.remove("bw-on"); return A && A.browserHide && A.browserHide(); }
+  if (S.tab !== "browser" || !A || !A.browserShow || document.body.classList.contains("nav-open") || Reader.open || (window.Find && Find.on)) { document.documentElement.classList.remove("bw-on"); return A && A.browserHide && A.browserHide(); }
   document.documentElement.classList.add("bw-on");       // (the app behind the page rests: smoother video)
   A.browserShow(JSON.stringify(browserRect()));
 }
@@ -1646,15 +1659,7 @@ function renderLibrary(v) {
     <div id="libBody">${area === "music" ? Jukebox.html(groups) : flat.length ? (lay ?? Deck.html(flat, labels)) : `<p class="empty">Nothing here.</p>`}</div>`;
   if (flat.length && area !== "music" && lay == null) Deck.mount(flat.length);
 }
-function renderPhone(v, items) {
-  refreshFiles();
-  const here = items.filter(hereAny).sort((a, b) => (b.opened_at || 0) - (a.opened_at || 0));
-  const used = here.reduce((s, i) => s + (S.files[fileName(i)] || 0), 0);
-  const coming = Object.keys(S.downloads).map((id) => S.items[id]).filter(Boolean);
-  v.innerHTML = `<div class="panel"><h3>Storage</h3><p class="hint">${here.length} files, ${fmtSize(used)} on the phone · ${A ? fmtSize(A.freeSpace()) : "?"} free</p></div>
-    ${coming.length ? `<section class="sec"><h2>Downloading</h2><div class="list" id="dlList">${coming.map(row).join("")}</div></section>` : ""}
-    <section class="sec"><h2>On this phone</h2>${here.length ? `<div class="list">${here.map(row).join("")}</div>` : `<p class="hint">Files you get from the computer are kept here so you can read and watch offline.</p>`}</section>`;
-}
+function renderPhone(v, items) { return OnPhone.render(v, items); }      // (handy.js)
 /* anything coming from the computer: a little pill at the bottom on every tab, with how far along it is; it says
    "all here" when the last one lands and then goes away by itself. Tap it for the Phone page's list. */
 let dlPillOut = null;
@@ -2005,6 +2010,7 @@ function openSheet(id) {
           : it.kind !== "music" ? `<button class="btn sm" data-finish="${it.id}">${p >= 100 ? "✓ Finished" : "Mark finished"}</button>` : ""}
         ${!it.has_file ? `<button class="btn sm" data-wish="${it.id}">${it.wanted ? "Remove from wishlist" : "Add to wishlist"}</button>` : ""}
         ${here ? `<button class="btn sm" data-with="${mine.id}">Open in another app</button><button class="btn sm danger" data-remove="${mine.id}">Remove ${rc && onPhone(it) && onPhone(rc) ? "the original " : ""}from phone</button>${rc && onPhone(it) && onPhone(rc) ? `<button class="btn sm danger" data-remove="${rc.id}">Remove the reading copy</button>` : ""}` : ""}
+        ${window.Colls ? Remote.button(it) + Colls.button(it) : ""}
       </div>
       ${stPick(it, log)}
       ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ""}
@@ -2116,7 +2122,7 @@ function kinHtml(it) {
   if (it.series) {
     list = mine.filter((x) => norm(x.series) === norm(it.series) && (it.kind === "tv") === (x.kind === "tv"))
       .sort((a, b) => (a.season || 0) - (b.season || 0) || (a.episode || 0) - (b.episode || 0) || (a.series_index || 0) - (b.series_index || 0));
-    head = it.kind === "tv" ? `More of ${it.series}` : `More from the ${it.series} series`;
+    head = it.kind === "tv" ? `More of ${it.series}` : `More from the ${it.series.replace(/^the\s+/i, "")} series`;
   }
   if (!list.length && lead(it)) { list = mine.filter((x) => lead(x) === lead(it) && x.kind !== "tv"); head = `More ${it.kind === "movie" ? "directed by" : "by"} ${byline(it)}`; }
   if (!list.length) return "";

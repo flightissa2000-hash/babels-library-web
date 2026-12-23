@@ -1,0 +1,48 @@
+/* the search over everything, the computer's remote, collections, sleep timer, storage (find.js, handy.js) */
+.find-btn{flex:none;width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;color:var(--ink);background:color-mix(in srgb,var(--bg) 55%,transparent);box-shadow:0 1px 6px rgba(0,0,0,.18);pointer-events:auto}
+.find-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+html[data-g-tab=catalogue] .find-btn,html[data-g-tab=news] .find-btn{color:#2a2118;background:rgba(251,245,230,.75)}
+.find-win{position:fixed;inset:0;z-index:19;overflow-y:auto;background:var(--bg);background-image:var(--texture);color:var(--ink);padding:0 14px calc(90px + env(safe-area-inset-bottom,0px));animation:up .2s ease}
+.find-win[hidden]{display:none}
+.find-on .hw-sw,.find-on .hw-go,.find-on .jw-fab{display:none}
+.fd-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;margin:0 -14px;padding:calc(10px + var(--cut,0px)) 14px 10px;background:var(--bg)}
+.fd-top input{flex:1;min-width:0;font-size:1.05rem;padding:11px 14px;border-radius:999px}
+.find-win .chips{padding-top:4px}
+.find-win section{margin:6px 0 20px}.find-win h3{margin:0 0 6px;font-size:1.05rem}.find-win h3 small{font:600 .78rem system-ui;color:var(--ink-soft);margin-left:4px}
+.find-win mark{background:color-mix(in srgb,var(--accent2,#ffc93c) 45%,transparent);color:inherit;border-radius:3px}
+.fd-r{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:7px 4px;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent);background:none;color:var(--ink);text-align:left;font:inherit}
+.fd-r>span:not(.fd-th):not(.fd-ic){flex:1;min-width:0;display:grid;gap:1px}
+.fd-r b{font-size:.97rem;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fd-r small,.fd-a small,.fd-book small{color:var(--ink-soft);font-size:.8rem}.fd-r i{font-style:normal;font-size:.9rem;overflow-wrap:anywhere}
+.fd-r em{flex:none;font-style:normal;font-size:.72rem;color:var(--ink-soft)}
+.fd-th{flex:none;width:36px;height:52px;border-radius:5px;overflow:hidden;display:grid;place-items:center;background:var(--c);color:#fff;font-weight:700}
+.fd-th img{width:100%;height:100%;object-fit:cover}.fd-ic{flex:none;width:36px;text-align:center;font-size:1.2rem}
+.fd-a{display:flex;align-items:flex-start;margin:8px 0;border-left:5px solid var(--hl,#ffd84d);border-radius:6px;background:var(--surface)}
+.fd-a>button:first-child{flex:1;min-width:0;display:grid;gap:5px;padding:9px 4px 9px 11px;border:0;background:none;color:var(--ink);text-align:left;font:inherit;font-size:.94rem;overflow-wrap:anywhere}
+.fd-a q{font-style:italic}.fd-c{flex:none;width:44px;height:44px;border:0;background:none;color:var(--ink-soft);font-size:1.1rem}
+.fd-book{margin:0 0 10px}.fd-book summary{display:flex;align-items:center;gap:12px;padding:6px 0;list-style:none}.fd-book summary span:last-child{display:grid;min-width:0}.fd-book summary::-webkit-details-marker{display:none}
+.fd-start{display:grid;gap:10px;margin-top:8px}.fd-start button{display:grid;grid-template-columns:44px 1fr;align-items:center;padding:14px;border-radius:var(--radius,16px);border:var(--card-border,1px solid var(--line));background:var(--surface);color:var(--ink);text-align:left;font:inherit}
+.fd-start i{grid-row:span 2;font-style:normal;font-size:1.5rem}.fd-start small{color:var(--ink-soft)}
+.fd-ct{width:100%;justify-content:center;white-space:normal}
+
+.handy .ka-card{max-height:88vh;overflow-y:auto}
+.rc-now{margin:0 0 14px;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.rc-head{display:flex;gap:12px;align-items:center}.rc-head img{width:46px;height:64px;object-fit:cover;border-radius:6px}.rc-head div{min-width:0;display:grid}.rc-head small{color:var(--ink-soft)}
+.rc-now input[type=range]{width:100%;accent-color:var(--accent)}.rc-seek{margin:12px 0 0}
+.rc-times{display:flex;justify-content:space-between;color:var(--ink-soft);font-size:.8rem;font-variant-numeric:tabular-nums}
+.rc-row{display:flex;justify-content:center;align-items:center;gap:10px;margin:8px 0}
+.rc-b{min-width:50px;height:50px;padding:0 6px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink);font:700 1rem system-ui}.rc-b.pp{width:64px;height:64px;background:var(--accent);color:var(--accent-ink);font-size:1.3rem}
+.rc-skip{width:100%;justify-content:center;margin:4px 0 8px}.rc-vol{display:flex;align-items:center;gap:10px;margin:6px 0 10px}.rc-vol i{font-style:normal}
+.rc-picks{display:flex;gap:10px;margin:0 0 10px}.rc-picks label{flex:1;min-width:0;display:grid;gap:3px;font-size:.8rem;color:var(--ink-soft)}.rc-picks select{width:100%}
+.cl-list{margin:4px 0 12px;max-height:44vh;overflow-y:auto}.cl-list>div,.cl-list>label{display:flex;align-items:center;gap:10px;padding:4px 0}.cl-list .check{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:44px}
+.cl-list .check span{flex:1;min-width:0;overflow-wrap:anywhere}.cl-list small{color:var(--ink-soft)}
+.cl-new{display:flex;gap:8px;margin:0 0 12px}.cl-new input{flex:1;min-width:0}
+.nap{margin:12px 0;text-align:left}.nap>span{display:block;margin:0 0 6px;font-weight:700;font-size:.9rem}.nap em{font-style:normal;font-weight:500;color:var(--ink-soft);margin-left:6px}
+.ph-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;margin:10px 0}.ph-bar i{min-width:4px}
+.ph-store ul{list-style:none;margin:0 0 12px;padding:0}.ph-store li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:.92rem}.ph-store li b{margin-left:auto}.ph-store li i{width:10px;height:10px;border-radius:3px}
+.k-video{background:#7c8cff}.k-books{background:#4cc9a7}.k-audio{background:#ffb454}.k-music{background:#f277b0}.k-other{background:#9aa3b5}
+.ph-row{position:relative}.ph-row>small{position:absolute;right:16px;bottom:19px;color:var(--ink-soft);font-size:.76rem;pointer-events:none}
+/* a page scrolled under its title bar no longer shows through it */
+.sheet-bar{background:linear-gradient(var(--bar-bg,var(--surface)),var(--bar-bg,var(--surface))),var(--bg);z-index:3}
+/* the longest tab name fits its card */
+[data-nav=folders] .tabs [data-tab=press] span{font-size:.62rem;letter-spacing:0;text-overflow:clip}

@@ -104,7 +104,7 @@ const Jukebox = (() => {
       <div class="it-body jx-album"><div class="jx-ahead"><span class="jx-art big">${a.cover ? cover(a.cover, false) : `<span class="jx-vinyl"></span>`}</span>
         <div><h3>${esc(a.title)}</h3><p class="hint">${esc(a.artist)}${a.year ? " · " + esc(a.year) : ""} · ${a.tracks.length} songs</p>
         <div class="btns"><button class="btn primary" data-jx-a="play">▶ Play</button><button class="btn" data-jx-a="shuffle">⤨ Shuffle</button></div>
-        <div class="btns"><button class="btn sm" data-jx-a="next">Play next</button><button class="btn sm" data-jx-a="queue">＋ Queue</button></div>
+        <div class="btns"><button class="btn sm" data-jx-a="next">Play next</button><button class="btn sm" data-jx-a="queue">＋ Queue</button>${window.Remote && S.conn.token ? `<button class="btn sm" data-jx-a="pc">🖥 Play on the computer</button>` : ""}</div>
         ${missing ? `<div class="btns"><button class="btn sm" data-jx-a="get">⬇ Get ${missing === a.tracks.length ? "the album" : `the other ${missing}`} from the computer</button></div>` : ""}</div></div>
         <ol class="jx-tracks">${a.tracks.map((t, i) => `<li class="${playable(t) ? "" : "off"}"><button class="jx-trk" data-jx-t="${i}"><span class="tn">${t.track || i + 1}</span><span class="tt">${esc(t.title)}</span><span class="td">${t.duration ? fmt(t.duration) : ""}${onPhone(t) ? " 📱" : getting(t) ? " ⏳" : ""}</span></button>
           ${playable(t) ? `<button class="jx-q" data-jx-tq="${i}" aria-label="Add to queue">＋</button>` : getting(t) ? "" : `<button class="jx-q" data-jx-tget="${i}" aria-label="Get from the computer">⬇</button>`}</li>`).join("")}</ol>
@@ -122,7 +122,7 @@ const Jukebox = (() => {
       <div class="it-body jx-now">${t ? `<div class="jx-bigrec ${audio.paused ? "" : "spin"}">${t.has_cover ? cover(t, false) : ""}<i></i></div>
         <h3>${esc(t.title)}</h3><p class="hint">${esc([t.album_artist || (t.authors || [])[0], t.album].filter(Boolean).join(" · "))}</p>
         <input type="range" id="jxSeek" min="0" max="${audio.duration || 0}" step="1" value="${audio.currentTime || 0}"><div class="jx-times"><span id="jxAt">${fmt(audio.currentTime)}</span><span id="jxDur">${fmt(audio.duration)}</span></div>
-        <div class="jx-ctl">${controls(true)}</div>` : `<p class="empty">Nothing playing.</p>`}
+        <div class="jx-ctl">${controls(true)}</div>${window.Nap ? Nap.row("song") : ""}` : `<p class="empty">Nothing playing.</p>`}
         <h3 class="jx-qh">Up next${J.shuffle ? " (shuffled)" : ""}${up.length ? `<button class="btn sm" data-jx="clear">Clear</button>` : ""}</h3>
         ${up.length ? `<ol class="jx-queue">${up.map((x) => `<li><button class="jx-qgo" data-jx-jump="${x.n}"><b>${esc(x.it.title)}</b><small>${esc(x.it.album || "")}</small></button>
           <button class="jx-q" data-jx-up="${x.n}" aria-label="Move up">▲</button><button class="jx-q" data-jx-del="${x.n}" aria-label="Remove">✕</button></li>`).join("")}</ol>` : `<p class="hint">Nothing queued. Add albums or songs with ＋.</p>`}
@@ -173,9 +173,10 @@ const Jukebox = (() => {
   }
   function next(auto) {
     if (!J.order.length) return;
-    if (auto && J.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); return; }
-    if (J.pos < J.order.length - 1) { J.pos++; return loadTrack(true); }
-    if (J.repeat === "all") { J.pos = 0; if (J.shuffle) J.order = shuffled(J.order); return loadTrack(true); }
+    if (auto && J.repeat === "one" && !(window.Nap && Nap.on && Nap.atEnd())) { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+    const rest = auto && window.Nap && Nap.atEnd();        // (the sleep timer: the next song waits, not playing)
+    if (J.pos < J.order.length - 1) { J.pos++; return loadTrack(!rest); }
+    if (J.repeat === "all") { J.pos = 0; if (J.shuffle) J.order = shuffled(J.order); return loadTrack(!rest); }
     if (auto) { audio.pause(); changed(); }
   }
   function prev() {
@@ -268,6 +269,7 @@ const Jukebox = (() => {
     const a = openAlbum.a;
     const aa = t.closest("[data-jx-a]");
     if (aa && a && aa.dataset.jxA === "get") { a.tracks.filter((x) => !onPhone(x) && !getting(x) && x.has_file).forEach((x) => getFile(x, true)); toast("Getting the songs from your computer…"); return setTimeout(() => openAlbum(a), 600); }
+    if (aa && a && aa.dataset.jxA === "pc") return Remote.songs(a.tracks.map((x) => x.id));
     if (aa && a) { const k = aa.dataset.jxA; return k === "play" ? playList(a.tracks, 0, false) : k === "shuffle" ? playList(a.tracks, -1, true) : enqueue(a.tracks, k === "next"); }
     const tg = t.closest("[data-jx-tget]"); if (tg && a) { getFile(a.tracks[Number(tg.dataset.jxTget)]); return setTimeout(() => openAlbum(a), 600); }
     const tr = t.closest("[data-jx-t]");
@@ -305,5 +307,5 @@ const Jukebox = (() => {
     playList(list, Math.max(0, list.indexOf(it)), false);
   }
   function pauseForVideo() { if (!audio.paused) audio.pause(); }
-  return { html, playItem, openNow, note, pauseForVideo, paintDl, command: self.command };
+  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html, playItem, openNow, note, pauseForVideo, paintDl, command: self.command };
 })();

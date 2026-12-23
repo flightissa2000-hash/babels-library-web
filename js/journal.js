@@ -460,5 +460,5 @@ const Journal = (() => {
 
   // an item's page → "write about it": its row (its season's, for TV), marked as opened to write, then opened
   const write = (it) => open(forItem(it, true).id);
-  return { render, open, forItem, write, remap, setStatus, statusOf, STATUS, quick, rows, addEntry, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
+  return { render, open, page: (p) => { setPage(p); setTab("journal"); }, forItem, write, remap, setStatus, statusOf, STATUS, quick, rows, addEntry, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
 })();

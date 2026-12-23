@@ -1805,6 +1805,11 @@ Object.assign(window.Reader, (() => {
   return {
     start, close, saveNow, follow, pageKey, lookUp,
     current() { return R ? R.it.id : null; },
+    /* to one of its notes, once the book is up (from the list of all highlights) */
+    async show(id) {
+      for (let i = 0; i < 40 && R && !R.go; i++) await new Promise((ok) => setTimeout(ok, 150));
+      const a = R && anns().find((x) => String(x.id) === String(id)); if (a) jumpTo(a);
+    },
     // the computer gave a note its own number: carry on showing it as the same note
     renamed(from, to) { if (R && R.active === from) R.active = to; if (R && !$("#rSheet")?.hidden) redraw(); },
     get busy() { return !!(R && (!$("#rSheet")?.hidden || !$("#rLight")?.hidden)); },
