@@ -564,7 +564,7 @@ const Ann = {
    (its Log, its Now page or the year's count) */
 function inJournal(l) {
   const k = l.item_kind || (l.item_id && S.items[l.item_id] && S.items[l.item_id].kind);
-  return k !== "article";
+  return k !== "article" && l.kind !== "writing";       // (the old writing notebook: its entries are jots now)
 }
 /* ---------------------------------------------------------------- sync */
 let syncP = null;
@@ -573,6 +573,8 @@ function sync(force) {
   if (syncP) return syncP;
   S.syncing = true; paintPill();
   syncP = (async () => {
+    await (document.readyState === "loading" ? new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true })) : 0);
+    // (the scripts after this one are in by now; and nothing below can fail before syncP is set, which would leave it stuck)
     try {
       let made = {};
       let since = force ? 0 : S.since;
@@ -590,7 +592,8 @@ function sync(force) {
         Ann.made(r.made_anns);
         saveOps();
       }
-      const d = await api("GET", `/sync/pull?since=${since}`);
+      await Jots.push();
+      const d = await api("GET", `/sync/pull?since=${since}${Jots.query()}`);
       await Online.flush();             // (wishes, saved stories and the News's place, made while the computer was off)
       try { await Ipt.afterSync(true); } catch (e) {}       // (shopping-list and seeding requests queued while it was asleep)
       merge(d, made);
@@ -659,6 +662,7 @@ function merge(d, made = {}) {
   if (d.theme) { S.theme = d.theme; applyTheme(); }
   S.since = d.now;
   if (d.profiles) Prof.fromServer(d.profiles, d.profile);
+  Jots.merge(d);
   if (d.bulletin_period && d.bulletin_period !== S.bulletinPeriod) { S.bulletinPeriod = d.bulletin_period; saveState(); }
   if (d.bulletin && d.bulletin.week) Bulletin.fromServer(d.bulletin);
   // this profile's website time limits follow it: the computer's list is the one (the first time, this phone's goes up)
@@ -880,7 +884,7 @@ function colorFor(it) {
 function cover(it, withBar = true) {
   const p = pct(it);
   // (a cover that can't be fetched falls back to the title on a coloured cover, like one with no picture)
-  return `<span class="cov${it.has_cover ? "" : " nocov"}" style="--c:${colorFor(it)}">${it.has_cover ? `<img loading="lazy" alt="" src="/cover/${it.id}?v=${esc(it.cover_v || 0)}" onerror="this.parentNode.classList.add('nocov');this.remove()">` : ""}
+  return `<span class="cov${it.has_cover ? "" : " nocov"}" style="--c:${colorFor(it)}">${it.has_cover ? `<img loading="lazy" alt="" src="/cover/${it.id}?v=${esc(it.cover_v || 0)}" onerror="this.parentNode?.classList.add('nocov');this.remove()">` : ""}
     <span class="ph">${esc(it.title || "")}</span>${withBar && p > 1 ? `<span class="bar"><i style="width:${p}%"></i></span>` : ""}${onPhone(it) ? `<span class="here" title="On this phone">✓</span>` : ""}</span>`;
 }
 /* New arrivals come gift-wrapped (like the DS's presents): added in the last three weeks and not opened yet.

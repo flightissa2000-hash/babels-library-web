@@ -7,20 +7,17 @@ const Journal = (() => {
   const stList = (kind) => STATUS.map(([k, n]) => [k, k === "reading" ? (kind === undefined ? "In progress" : DOING[kind] || "Reading") : n]);
   const stName = (st, kind) => stList(kind).find((s) => s[0] === st)?.[1];
   const SCORED = (kind) => kind === "movie" || kind === "show";
-  const KIND_ICON = { book: "📖", movie: "🎬", show: "📺", game: "🎮", other: "✦", writing: "✍" };
+  const KIND_ICON = { book: "📖", movie: "🎬", show: "📺", game: "🎮", other: "✦" };
   const KIND_ORDER = ["book", "movie", "show", "game", "other"];
   const KIND_PLURAL = { book: "Books", movie: "Films", show: "Shows", game: "Games", other: "Notes" };
-  /* two notebooks, as on the computer: the review journal, and the writing notebook (ideas, drafts, and the quick
-     notes put into it). The writing notebook's pages are log rows of kind "writing". */
   /* three pages: Now (what you're in the middle of, with one-tap buttons), Log (everything, with the filters) and
-     Write (the writing notebook and quick notes). Now and Log are the review journal; Write is the writing notebook. */
-  let PAGE = load("jpage.json", null) || (load("jbook.json", "reviews") === "writing" ? "write" : "now");
-  if (!["now", "log", "write", "read"].includes(PAGE)) PAGE = "now";
+     Jots (small notes and Keepers: jots.js); Read is the articles you finished. */
+  let PAGE = load("jpage.json", "now");
+  if (PAGE === "write") PAGE = "jots";
+  if (!["now", "log", "jots", "read"].includes(PAGE)) PAGE = "now";
   const setPage = (p) => { PAGE = p; store("jpage.json", PAGE); };
-  const W = () => PAGE === "write";
   let scoring = null;     // (Now) the card whose score chips are open
   let confirming = null, confirmT = 0;     // (Now) the card asking "tap again to confirm"
-  const inBook = (l) => (l.kind === "writing") === W();
   const cid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const today = () => new Date().toISOString().slice(0, 10);
   let openId = null;      // the log row on screen
@@ -98,7 +95,7 @@ const Journal = (() => {
       ${sc != null ? `<span class="jx jx-holes">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<i class="${n <= sc ? "on" : ""}"></i>`).join("")}</span>` : ""}
       <span class="jx jx-admit">${esc({ movie: "Admit one", show: "Admit one · series", game: "1 token", book: "Library slip", other: "Note" }[l.kind] || "Slip")} · No. ${xNo(l.title)}</span>`;
   }
-  const seg = () => `<div class="seg j-books j-pages">${[["now", "◐ Now"], ["log", "📔 Log"], ["write", "✍ Write"], ["read", "📰 Read"]].map(([k, n]) => `<button data-jpage="${k}" class="${PAGE === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const seg = () => `<div class="seg j-books j-pages">${[["now", "◐ Now"], ["log", "📔 Log"], ["jots", "🗒 Jots"], ["read", "📰 Read"]].map(([k, n]) => `<button data-jpage="${k}" class="${PAGE === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
 
   /* Now: what you're reading, watching or playing, and what's up next, as big cards with the buttons you use most */
   function nowCard(l) {
@@ -123,7 +120,7 @@ const Journal = (() => {
         ${scoring === String(l.id) ? `<div class="jn-score">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-jscore="${n}" data-jid="${id}" class="${+l.score === n ? "on" : ""}">${n}</button>`).join("")}${l.score != null ? `<button data-jscore="" data-jid="${id}">✕</button>` : ""}</div>` : ""}</div></div>`;
   }
   function renderNow(v) {
-    const mine = S.log.filter((l) => l.kind !== "writing" && inJournal(l));
+    const mine = S.log.filter(inJournal);
     const by = (k) => mine.filter((l) => statusOf(l) === k).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
     const now = by("reading"), next = by("next");
     const kinds = new Set(now.map((l) => l.kind));
@@ -167,12 +164,13 @@ const Journal = (() => {
   function render(v) {
     if (PAGE === "now") return renderNow(v);
     if (PAGE === "read") return renderRead(v);
+    if (PAGE === "jots") { Jots.render(v, seg()); return corner(); }
     const words = S.jq.toLowerCase().split(/\s+/).filter(Boolean);
-    const kinds = KIND_ORDER.filter((k) => S.log.some((l) => inBook(l) && inJournal(l) && l.kind === k));
-    if (!W() && S.jkind !== "all" && !kinds.includes(S.jkind)) S.jkind = "all";
-    const rows = S.log.filter((l) => inBook(l) && inJournal(l) && (W() || ((S.jkind === "all" || l.kind === S.jkind) && (S.jstatus === "all" || statusOf(l) === S.jstatus))) && words.every((w) => String(l.title).toLowerCase().includes(w)))
-      // reading now first, then the most recently finished, then the rest (the writing notebook: last written in first)
-      .sort((a, b) => (W() ? 0 : key(b).localeCompare(key(a))) || (b.updated_at || 0) - (a.updated_at || 0));
+    const kinds = KIND_ORDER.filter((k) => S.log.some((l) => inJournal(l) && l.kind === k));
+    if (S.jkind !== "all" && !kinds.includes(S.jkind)) S.jkind = "all";
+    const rows = S.log.filter((l) => inJournal(l) && (S.jkind === "all" || l.kind === S.jkind) && (S.jstatus === "all" || statusOf(l) === S.jstatus) && words.every((w) => String(l.title).toLowerCase().includes(w)))
+      // reading now first, then the most recently finished, then the rest
+      .sort((a, b) => key(b).localeCompare(key(a)) || (b.updated_at || 0) - (a.updated_at || 0));
     const year = new Date().getFullYear();
     const done = S.log.filter((l) => inJournal(l) && String(l.finished || "").startsWith(year));
     // a show's seasons: one entry (its most recent season stands for it)
@@ -181,34 +179,33 @@ const Journal = (() => {
     rows.length = 0; rows.push(...shown);
     let html = "", cur = "";
     for (const l of rows.slice(0, S.limit)) {
-      const g = W() ? "Pages" : l.finished ? new Date(l.finished + "T12:00:00").toLocaleDateString([], { month: "long", year: "numeric" }) : statusOf(l) === "reading" ? (S.jkind === "all" ? "In progress" : `${stName("reading", S.jkind)} now`) : "No date";
+      const g = l.finished ? new Date(l.finished + "T12:00:00").toLocaleDateString([], { month: "long", year: "numeric" }) : statusOf(l) === "reading" ? (S.jkind === "all" ? "In progress" : `${stName("reading", S.jkind)} now`) : "No date";
       if (g !== cur) { html += `${cur ? "</div>" : ""}<h3 class="j-month">${esc(g)}</h3><div class="list">`; cur = g; }
       html += rowHtml(l);
     }
     if (cur) html += "</div>";
-    const qn = quick();
     v.innerHTML = `<div class="jv">${seg()}
-      ${W() ? `<button class="jw-fab" id="qNote" title="Quick notes (tap to see them, hold to say one)" aria-label="Quick notes${qn.length ? `, ${qn.length}` : ""}"><span>🗒</span>${qn.length ? `<i>${qn.length}</i>` : ""}</button>
-        <p class="hint j-wsub">Ideas, drafts, plans, and your quick notes once you put them here. The same notebook as the computer's.</p>` : `<div class="panel j-year"><b>${year}</b><span>${done.filter((l) => l.kind === "book").length} books · ${done.filter((l) => l.kind === "movie").length} films · ${done.filter((l) => l.kind === "show").length} shows finished</span></div>
+      <div class="panel j-year"><b>${year}</b><span>${done.filter((l) => l.kind === "book").length} books · ${done.filter((l) => l.kind === "movie").length} films · ${done.filter((l) => l.kind === "show").length} shows finished</span></div>
       ${kinds.length > 1 ? `<div class="chips j-kinds">${[["all", "All types"], ...kinds.map((k) => [k, `${KIND_ICON[k]} ${KIND_PLURAL[k]}`])].map(([k, n]) => `<button data-jkind="${k}" class="${S.jkind === k ? "on" : ""}">${n}</button>`).join("")}</div>` : ""}
-      <div class="chips">${[["all", "All"], ...stList(S.jkind === "all" ? undefined : S.jkind)].map(([k, n]) => `<button data-jstatus="${k}" class="${S.jstatus === k ? "on" : ""}">${n}</button>`).join("")}</div>`}
-      <div class="searchrow j-tools"><input id="jq" type="search" placeholder="${W() ? "Search your notebook" : "Search your journal"}" value="${esc(S.jq)}">
-        <button class="btn" id="jNew">＋ ${W() ? "New page" : "New"}</button></div>
-      <div id="jList">${html || `<p class="empty">${S.jq || (!W() && (S.jkind !== "all" || S.jstatus !== "all")) ? "Nothing matches." : W() ? "No pages yet. ＋ New starts one; ✎ Quick notes can be put here too." : "Your journal is empty. Books and films you review on the computer show up here too."}</p>`}
+      <div class="chips">${[["all", "All"], ...stList(S.jkind === "all" ? undefined : S.jkind)].map(([k, n]) => `<button data-jstatus="${k}" class="${S.jstatus === k ? "on" : ""}">${n}</button>`).join("")}</div>
+      <div class="searchrow j-tools"><input id="jq" type="search" placeholder="Search your journal" value="${esc(S.jq)}">
+        <button class="btn" id="jNew">＋ New</button></div>
+      <div id="jList">${html || `<p class="empty">${S.jq || S.jkind !== "all" || S.jstatus !== "all" ? "Nothing matches." : "Your journal is empty. Books and films you review on the computer show up here too."}</p>`}
       ${rows.length > S.limit ? `<button class="btn more" id="more">Show more</button>` : ""}</div></div>`;
-    if (W()) {                                  // the corner button sits just above the tab bar (when it's along the bottom)
-      const tb = document.querySelector(".tabs"), r = tb && tb.getBoundingClientRect();
-      const vis = r && r.width > 0 && r.height > 0 && getComputedStyle(tb).visibility !== "hidden";
-      const h = vis && r.width > innerWidth * 0.6 && r.bottom >= innerHeight - 2 ? Math.round(r.height) : 0;
-      const side = vis && r.height > innerHeight * 0.6 && r.right >= innerWidth - 2 && r.left > innerWidth * 0.5 ? Math.round(innerWidth - r.left) : 0;  // (a rail down the right)
-      document.documentElement.style.setProperty("--tabs-h", h + "px");
-      document.documentElement.style.setProperty("--tabs-r", side + "px");
-    }
+  }
+  /* the corner 🎙 sits just above the tab bar (when it's along the bottom) */
+  function corner() {
+    const tb = document.querySelector(".tabs"), r = tb && tb.getBoundingClientRect();
+    const vis = r && r.width > 0 && r.height > 0 && getComputedStyle(tb).visibility !== "hidden";
+    const h = vis && r.width > innerWidth * 0.6 && r.bottom >= innerHeight - 2 ? Math.round(r.height) : 0;
+    const side = vis && r.height > innerHeight * 0.6 && r.right >= innerWidth - 2 && r.left > innerWidth * 0.5 ? Math.round(innerWidth - r.left) : 0;  // (a rail down the right)
+    document.documentElement.style.setProperty("--tabs-h", h + "px");
+    document.documentElement.style.setProperty("--tabs-r", side + "px");
   }
   // a journal entry's picture: its own cover (chosen in the journal) first, then the library's, then its kind's icon
   function logCover(l, it, style = "") {
     if (l.cover_v && /^\d+$/.test(String(l.id)))
-      return `<span class="cov" style="--c:${colorFor(l)};${style}"><img alt="" src="/net/sync/log/${l.id}/cover?v=${l.cover_v}" onerror="this.parentNode.classList.add('nocov');this.remove()"><span class="ph">${esc(l.title)}</span></span>`;
+      return `<span class="cov" style="--c:${colorFor(l)};${style}"><img alt="" src="/net/sync/log/${l.id}/cover?v=${l.cover_v}" onerror="this.parentNode?.classList.add('nocov');this.remove()"><span class="ph">${esc(l.title)}</span></span>`;
     return it ? cover(it, false) : `<span class="cov j-ico" style="--c:${colorFor(l)};${style}"><span class="ph"${style ? ' style="font-size:2rem"' : ""}>${KIND_ICON[l.kind] || "✦"}</span></span>`;
   }
   // choose a cover: search posters, book covers and game boxes by the title, a picture's web address, or one from the phone
@@ -280,7 +277,7 @@ const Journal = (() => {
     return `<button class="row j-row st-${st || "none"} k-${l.kind}" data-log="${esc(l.id)}" style="--c:${colorFor(l)};--h:${74 + (xNo(l.title) % 22)}%">${extras(l)}${logCover(l, it)}
       <span class="t"><b>${esc(l.title)}</b><small>${[(() => { const ss = seasonsOf(l); return ss.length > 1 ? `${ss.length} seasons` : seasonName(l); })(), st && st !== "finished" ? stName(st, l.kind) : "", l.finished ? fmtDay(l.finished) : "", n ? `${n} ${n === 1 ? "entry" : "entries"}` : ""].filter(Boolean).map(esc).join(" · ")}</small>
         ${last ? `<span class="j-quote">${esc(last.body.slice(0, 140))}${last.body.length > 140 ? "…" : ""}</span>` : ""}</span>
-      ${l.kind === "writing" ? "" : `<em class="j-rib">${esc(stName(st, l.kind) || "In journal")}</em>`}
+      <em class="j-rib">${esc(stName(st, l.kind) || "In journal")}</em>
       ${SCORED(l.kind) && l.score != null ? `<span class="badge j-score">${+l.score}</span>` : ""}</button>`;
   }
 
@@ -298,208 +295,51 @@ const Journal = (() => {
       <div class="it-body" style="padding-top:14px">
         ${seasons.length > 1 ? `<div class="chips j-seasons">${seasons.map((x) => `<button data-jseason="${esc(x.id)}" class="${x === l ? "on" : ""}">${esc(seasonName(x) || "Whole show / earlier")}${statusOf(x) === "finished" ? " ✓" : ""}</button>`).join("")}</div>` : ""}
         <div class="j-head">${it && !l.cover_v ? `<button class="card" data-item="${it.id}" style="width:96px">${cover(it, false)}</button>` : `<button class="card" data-jcover style="width:96px">${logCover(l, it, "width:96px")}</button>`}
-          <div><h3>${esc(l.title)}</h3><p class="hint">${esc({ book: "Book", movie: "Film", show: "TV show", game: "Game", other: "Other", writing: "Writing notebook" }[l.kind] || "")}${it ? " · in your library" : ""}</p>
+          <div><h3>${esc(l.title)}</h3><p class="hint">${esc({ book: "Book", movie: "Film", show: "TV show", game: "Game", other: "Other" }[l.kind] || "")}${it ? " · in your library" : ""}</p>
             <button class="btn sm" data-jcover>🖼 ${l.cover_v || it?.has_cover ? "Change the cover" : "Add a cover"}</button></div></div>
-        ${l.kind === "writing" ? "" : `<div class="chips j-status">${stList(l.kind).map(([k, n]) => `<button data-jset="${k}" class="${st === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="chips j-status">${stList(l.kind).map(([k, n]) => `<button data-jset="${k}" class="${st === k ? "on" : ""}">${n}</button>`).join("")}</div>
         <div class="j-fields">
           <label class="field"><span>Finished on</span><input type="date" id="jFin" value="${esc(l.finished || "")}"></label>
           ${SCORED(l.kind) ? `<label class="field"><span>My score (out of 10)</span><input type="number" id="jScore" min="0" max="10" step="0.5" value="${l.score ?? ""}" placeholder="–"></label>` : ""}
-        </div>`}
-        <h3 style="margin:16px 0 6px">${l.kind === "writing" ? "Entries" : "Review"}</h3>
+        </div>
+        <h3 style="margin:16px 0 6px">Review</h3>
         ${ents.map((e) => `<div class="note j-entry" data-entry="${esc(e.id)}"><small class="hint">${new Date((e.created_at || 0) * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</small>
           <div class="j-body">${esc(e.body)}</div><div class="btns" style="margin:6px 0 0"><button class="btn sm" data-jedit="${esc(e.id)}">Edit</button><button class="btn sm danger" data-jdel="${esc(e.id)}">Delete</button></div></div>`).join("") || `<p class="hint">No entries yet.</p>`}
-        <textarea id="jText" rows="5" placeholder="${l.kind === "writing" ? "Write… (adds a dated entry)" : "What did you think? (adds a dated entry)"}"></textarea>
-        <div class="btns"><button class="btn mic" data-dict-for="#jText" aria-label="Dictate (hold to talk, or tap)">🎙</button><button class="btn primary" id="jAdd">Add entry</button>${!["movie", "writing"].includes(l.kind) && st !== "finished" ? `<button class="btn" id="jDone">Finished it today</button>` : ""}</div>
+        <textarea id="jText" rows="5" placeholder="What did you think? (adds a dated entry)"></textarea>
+        <div class="btns"><button class="btn mic" data-dict-for="#jText" aria-label="Dictate (hold to talk, or tap)">🎙</button><button class="btn primary" id="jAdd">Add entry</button>${l.kind !== "movie" && st !== "finished" ? `<button class="btn" id="jDone">Finished it today</button>` : ""}</div>
       </div>`;
     sh.hidden = false;
     sh.scrollTop = 0;
   }
-  /* Quick notes: dated scraps for the moment (a page number, a name, a time). They live only on this phone, in their
-     own file, until "Put them in the writing notebook" makes them dated entries on its "Quick notes" page (synced). */
-  const quick = () => load("quicknotes.json", []);
-  const saveQuick = (list) => store("quicknotes.json", list);
-  /* photos on quick notes: taken or picked, shrunk (no wider or taller than 1600 px), kept on the phone in their own files */
-  const qpGet = (pid) => load(`qp-${pid}.json`, null);
-  const qpPut = (pid, data) => store(`qp-${pid}.json`, data);
-  const qpDrop = (pid) => store(`qp-${pid}.json`, null);
-  function qPicsHtml(n) {
-    const ps = (n.photos || []).map((pid) => [pid, qpGet(pid)]).filter(([, d]) => d);
-    return ps.length ? `<div class="qn-pics">${ps.map(([pid, d]) => `<button class="qn-pic" data-qpview="${esc(pid)}"><img alt="" src="${d}"></button>`).join("")}</div>` : "";
-  }
-  function shrink(file) {
-    return new Promise((ok, no) => {
-      const img = new Image(), url = URL.createObjectURL(file);
-      img.onload = () => {
-        const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        ok({ data: c.toDataURL("image/jpeg", 0.82), w: c.width, h: c.height });
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); no(new Error("That picture couldn't be opened")); };
-      img.src = url;
-    });
-  }
-  document.addEventListener("change", async (e) => {
-    const inp = e.target.closest?.("input[data-qphoto]");
-    if (!inp || !inp.files.length) return;
-    const files = [...inp.files], to = inp.dataset.qphoto;
-    toast(files.length > 1 ? `Adding ${files.length} photos…` : "Adding the photo…");
-    const pids = [];
-    for (const f of files) {
-      try { const p = await shrink(f), pid = cid(); qpPut(pid, p.data); pids.push(pid); }
-      catch (err) { toast(err.message); }
-    }
-    if (!pids.length) return;
-    const list = quick();
-    if (to === "new") {             // a new note: the photo, with whatever's typed in the box as its words
-      const box = $("#qText"), body = box ? box.value.trim() : "";
-      list.push({ id: cid(), body, at: now(), photos: pids });
-      if (box) box.value = "";
-    } else {
-      const n = list.find((x) => x.id === to);
-      if (!n) return;
-      n.photos = [...(n.photos || []), ...pids];
-    }
-    saveQuick(list);
-    toast(pids.length > 1 ? `${pids.length} photos added` : "Photo added");
-    openQuick(true);
-    window.render();
-  });
-  function viewPhoto(pid) {
-    const d = qpGet(pid);
-    if (!d) return;
-    const w = document.createElement("div");
-    w.className = "qn-view";
-    w.innerHTML = `<img alt="" src="${d}"><div class="qn-view-bar"><button class="btn danger" data-qpdel="${esc(pid)}">Delete photo</button><button class="btn" data-x>Close</button></div>`;
-    w.addEventListener("click", (e) => {
-      if (e.target.closest("[data-qpdel]")) {
-        const list = quick();
-        for (const n of list) n.photos = (n.photos || []).filter((x) => x !== pid);
-        saveQuick(list.filter((n) => n.body || (n.photos || []).length));
-        qpDrop(pid); w.remove(); toast("Photo deleted"); return openQuick(true);
-      }
-      if (e.target.closest("[data-x]") || e.target === w || e.target.tagName === "IMG") w.remove();
-    });
-    document.body.append(w);
-  }
-  /* photos of quick notes put in the writing notebook: they go to the computer as that page's photos (Fig. 1, 2…),
-     once the page exists there (a new page gets its number on the next sync; until then they wait here) */
-  async function sendQuickPhotos() {
-    let wait = load("qp-pending.json", []);
-    if (!wait.length || !S.conn.token) return;
-    const page = S.log.find((x) => x.kind === "writing" && x.title === "Quick notes" && !String(x.id).startsWith("c:"));
-    if (!page) return;
-    for (const w of [...wait]) {
-      const d = qpGet(w.pid);
-      if (d) {
-        try { await api("POST", `/sync/log/${page.id}/photos`, { data: d, caption: w.caption || "", w: w.w, h: w.h }); }
-        catch (err) { return; }                    // (no computer now: next time)
-      }
-      qpDrop(w.pid);
-      wait = wait.filter((x) => x.pid !== w.pid);
-      store("qp-pending.json", wait);
-    }
-    toast("The quick notes' photos are on the computer");
-  }
-  setInterval(() => { if (load("qp-pending.json", []).length) sendQuickPhotos(); }, 30000);
-
-  function openQuick(quiet) {
-    openId = null;
-    const list = quick();
-    const sh = $("#sheet");
-    let html = "", cur = "";
-    for (const n of [...list].reverse()) {          // newest first, grouped by day
-      const d = new Date(n.at * 1000).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
-      if (d !== cur) { html += `<h3 class="j-month">${esc(d)}</h3>`; cur = d; }
-      html += `<div class="note j-entry qn-entry"><small class="hint">${new Date(n.at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small>
-        ${n.body ? `<div class="j-body">${esc(n.body)}</div>` : ""}${qPicsHtml(n)}<div class="btns" style="margin:6px 0 0"><button class="btn sm mic" data-qdict="${esc(n.id)}" aria-label="Keep dictating into this note">🎙 Keep dictating</button><label class="btn sm" aria-label="Add a photo to this note">📷<input type="file" accept="image/*" capture="environment" data-qphoto="${esc(n.id)}" hidden></label><button class="btn sm" data-qedit="${esc(n.id)}">Edit</button><button class="btn sm danger" data-qdel="${esc(n.id)}">Delete</button></div></div>`;
-    }
-    sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>Quick notes</h2></div>
-      <div class="it-body" style="padding-top:14px">
-        <p class="hint">For things you need now. They stay on this phone until you put them in the writing notebook (then they're on the computer too). Hold the 🗒 button (or 🎙) to say a note instead.</p>
-        <textarea id="qText" rows="4" placeholder="Jot it down…"></textarea>
-        <div class="btns"><button class="btn primary" id="qAdd">Add note</button>
-          <label class="btn">📷 Photo<input type="file" accept="image/*" capture="environment" data-qphoto="new" hidden></label>
-          <label class="btn">🖼 From gallery<input type="file" accept="image/*" multiple data-qphoto="new" hidden></label></div>
-        <div class="btns">${list.length ? `<button class="btn" id="qCollect">📓 Put them in the writing notebook</button><button class="btn danger" id="qClear">Clear all quick notes</button>` : ""}</div>
-        ${html || `<p class="empty">No quick notes.</p>`}
-      </div>
-      <button class="mic qn-fab" data-dict-for="#qText" aria-label="Dictate: hold to talk, or tap to start and stop">🎙</button>`;
-    sh.hidden = false;
-    sh.scrollTop = 0;
-    if (!quiet) setTimeout(() => $("#qText")?.focus(), 80);
-  }
-
   /* dictation (dictate.js): what a 🎙 button speaks into */
   function micTarget(mic) {
-    if (mic.dataset.qdict) {                    // "keep dictating": more words at the end of that quick note
-      const id = mic.dataset.qdict, n = quick().find((x) => x.id === id), body = mic.closest(".qn-entry")?.querySelector(".j-body");
-      if (!n || !body) return null;
-      const base = n.body;
-      body.classList.add("live");
-      return {
-        capFirst: /[.!?]$/.test(base.trim()),
-        onText: (t) => { body.textContent = base + " " + t; },
-        onEnd: (t) => {
-          const list = quick(), x = list.find((y) => y.id === id);
-          if (x && t) { x.body = base + " " + t; saveQuick(list); }
-          openQuick(true);
-        },
-      };
-    }
     const sel = mic.dataset.dictFor;
     const ta = sel === "near" ? mic.closest(".j-entry")?.querySelector("textarea") : $(sel);
     if (!ta) return null;
     const box = Dictate.intoBox(ta);
-    // the big Quick notes microphone: said into an empty box, it's saved as a note straight away (one hand, no reaching)
-    if (mic.classList.contains("qn-fab") && !ta.value.trim())
-      box.onEnd = (t) => { if (t) { saveQuick([...quick(), { id: cid(), body: t, at: now() }]); toast("Quick note saved"); openQuick(true); window.render(); } };
+    // the big microphone of the Jots page: said into an empty box, it's saved as a note straight away (one hand, no reaching)
+    if (mic.classList.contains("jw-fab") && !ta.value.trim())
+      box.onEnd = Jots.said;
     return box;
   }
-  /* hold ✎ Quick: Quick notes open and listen until you let go; what you said becomes a new quick note */
-  let skipQuickClick = false;
-  function holdQuick(btn) {
-    let timer = setTimeout(() => {
-      timer = 0;
-      skipQuickClick = true;
-      openQuick(true);
-      Dictate.begin({
-        btn, hold: true,
-        onText: (t) => { const ta = $("#qText"); if (ta) ta.value = t; },
-        onEnd: (t) => {
-          if (t) { saveQuick([...quick(), { id: cid(), body: t, at: now() }]); toast("Quick note saved"); }
-          if (!$("#sheet").hidden && $("#qText")) openQuick(true);
-          window.render();                       // (the count on the button)
-        },
-      });
-    }, 400);
-    const up = () => {
-      document.removeEventListener("pointerup", up, true);
-      document.removeEventListener("pointercancel", up, true);
-      if (timer) { clearTimeout(timer); return; }        // just a tap: the click opens Quick notes as usual
-      Dictate.end();
-    };
-    document.addEventListener("pointerup", up, true);
-    document.addEventListener("pointercancel", up, true);
-  }
   document.addEventListener("pointerdown", (e) => {
-    const mic = e.target.closest?.("[data-dict-for], [data-qdict]");
+    const mic = e.target.closest?.("[data-dict-for]");
     if (mic) { e.preventDefault(); return Dictate.press(mic, () => micTarget(mic)); }
-    const q = e.target.closest?.("#qNote");
-    if (q) { e.preventDefault(); holdQuick(q); }
   });
 
+  function addEntry(l, body) {
+    const c = cid();
+    S.journal["c:" + c] = { id: "c:" + c, log_id: l.id, body, created_at: now(), updated_at: now() };
+    const ref = String(l.id).startsWith("c:") ? { log_cid: String(l.id).slice(2), item_id: l.item_id } : { log_id: l.id };
+    jop({ op: "entry_add", cid: c, ...ref, body, created_at: now() });
+  }
+  /* (for a jot turned into an entry) everything in the journal, what's in progress first */
+  const rows = () => S.log.filter(inJournal).sort((a, b) => (statusOf(b) === "reading") - (statusOf(a) === "reading") || (b.updated_at || 0) - (a.updated_at || 0))
+    .map((l) => [l.title + (seasonName(l) ? `, ${seasonName(l).toLowerCase()}` : ""), stName(statusOf(l), l.kind) || "", l]);
+  // the launcher's and the widget's "note": the Jots page, ready to type
+  function quick() { setPage("jots"); window.render(); setTimeout(() => $("#qText")?.focus(), 80); }
   function newLog() {
     const sh = $("#sheet");
-    if (W()) {
-      sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>A new page</h2></div>
-        <div class="it-body" style="padding-top:14px">
-          <label class="field"><span>What's it about?</span><input id="nTitle" placeholder="An idea, a plan, a draft, a trip…"></label>
-          <button class="btn primary" id="nMake" data-writing>Add the page</button></div>`;
-      sh.hidden = false;
-      return setTimeout(() => $("#nTitle")?.focus(), 80);
-    }
     sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>New journal entry</h2></div>
       <div class="it-body" style="padding-top:14px">
         <label class="field"><span>Title</span><input id="nTitle" placeholder="A book, film, show or game"></label>
@@ -511,7 +351,7 @@ const Journal = (() => {
 
   document.addEventListener("click", (e) => {
     const t = e.target;
-    if (Dictate.active && t.closest("#jAdd, #qAdd, [data-jsave], [data-jcancel], [data-qsave], [data-close]")) Dictate.end();     // done with that box
+    if (Dictate.active && t.closest("#jAdd, [data-jsave], [data-jcancel], [data-close]")) Dictate.end();     // done with that box
     const js = t.closest("[data-jstatus]"); if (js) { S.jstatus = js.dataset.jstatus; S.limit = 60; return window.render(); }
     const jk = t.closest("[data-jkind]"); if (jk) { S.jkind = jk.dataset.jkind; S.limit = 60; return window.render(); }
     const jr = t.closest("[data-ja-rm]");
@@ -549,79 +389,16 @@ const Journal = (() => {
     }
     const sc = t.closest("[data-jscore]");
     if (sc) { const l = logById(sc.dataset.jid); if (l) { setFields(l, { score: sc.dataset.jscore === "" ? null : Number(sc.dataset.jscore) }); scoring = null; toast(sc.dataset.jscore ? `★ ${sc.dataset.jscore} for ${l.title}` : "Score taken off"); } return window.render(); }
-    if (t.closest("#qCollect")) {          // the quick notes become dated entries on the writing notebook's "Quick notes" page
-      const list = quick();
-      if (!list.length) return;
-      let l = S.log.find((x) => x.kind === "writing" && x.title === "Quick notes");
-      if (!l) {
-        const c = cid(), fields = { title: "Quick notes", kind: "writing", status: "" };
-        l = { id: "c:" + c, ...fields, score: null, finished: null, entries: 0, updated_at: now() };
-        S.log.push(l);
-        jop({ op: "log_new", cid: c, fields });
-      }
-      const ref = String(l.id).startsWith("c:") ? { log_cid: String(l.id).slice(2) } : { log_id: l.id };
-      const wait = load("qp-pending.json", []);
-      for (const n of list) {
-        const c = cid(), np = (n.photos || []).length;
-        const body = (n.body || "") + (np ? `${n.body ? "\n" : ""}📷 ${np === 1 ? "A photo" : np + " photos"} (on this page)` : "");
-        S.journal["c:" + c] = { id: "c:" + c, log_id: l.id, body, created_at: n.at, updated_at: now() };
-        jop({ op: "entry_add", cid: c, ...ref, body, created_at: n.at });
-        const day = new Date(n.at * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
-        for (const pid of n.photos || []) wait.push({ pid, caption: `Quick note, ${day}${n.body ? ": " + n.body.slice(0, 80) : ""}` });
-      }
-      store("qp-pending.json", wait);
-      l.updated_at = now();
-      saveQuick([]);
-      if (wait.length) sync().then(() => sendQuickPhotos()).catch(() => {});
-      toast(`${list.length} quick ${list.length === 1 ? "note" : "notes"} put in the writing notebook`);
-      setPage("write");
-      return open(l.id);
-    }
     const jss = t.closest("[data-jseason]"); if (jss) return open(jss.dataset.jseason);
     const lg = t.closest("[data-log]"); if (lg) return open(lg.dataset.log);
     if (t.closest("[data-jcover]") && openId != null) { const l = openLog(); if (l) coverPicker(l); return; }
     if (t.closest("#jNew")) return newLog();
-    if (t.closest("#qNote")) { if (skipQuickClick) { skipQuickClick = false; return; } return openQuick(true); }   // (just shows them: no keyboard)
-    if (t.closest("#qAdd")) {
-      const body = $("#qText").value.trim();
-      if (!body) return toast("Write something first.");
-      saveQuick([...quick(), { id: cid(), body, at: now() }]);
-      return openQuick();
-    }
-    const qd = t.closest("[data-qdel]");
-    if (qd) { const gone = quick().find((n) => n.id === qd.dataset.qdel); (gone && gone.photos || []).forEach(qpDrop); saveQuick(quick().filter((n) => n.id !== qd.dataset.qdel)); return openQuick(true); }
-    const qv = t.closest("[data-qpview]"); if (qv) return viewPhoto(qv.dataset.qpview);
-    // Edit: the note becomes a text box (with 🎙 to dictate into it), Save or Cancel
-    const qe = t.closest("[data-qedit]");
-    if (qe) {
-      const n = quick().find((x) => x.id === qe.dataset.qedit), box = qe.closest(".qn-entry");
-      if (!n || !box) return;
-      box.querySelector(".j-body").outerHTML = `<textarea rows="${Math.min(10, n.body.split("\n").length + 3)}" class="j-editbox">${esc(n.body)}</textarea>`;
-      box.querySelector(".btns").innerHTML = `<button class="btn sm mic" data-dict-for="near" aria-label="Dictate (hold to talk, or tap)">🎙</button><button class="btn primary sm" data-qsave="${esc(n.id)}">Save</button><button class="btn sm" data-qcancel>Cancel</button>`;
-      const ta = box.querySelector("textarea");
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-      return;
-    }
-    const qs = t.closest("[data-qsave]");
-    if (qs) {
-      const body = qs.closest(".qn-entry").querySelector("textarea").value.trim();
-      if (!body) return toast("An empty note: use Delete instead.");
-      const list = quick(), n = list.find((x) => x.id === qs.dataset.qsave);
-      if (n) { n.body = body; saveQuick(list); toast("Quick note saved"); }
-      return openQuick(true);
-    }
-    if (t.closest("[data-qcancel]")) { if (Dictate.active) Dictate.end(); return openQuick(true); }
-    if (t.closest("#qClear")) {
-      if (confirm("Clear all quick notes (and their photos)? Your journal entries aren't touched.")) { quick().forEach((n) => (n.photos || []).forEach(qpDrop)); saveQuick([]); toast("Quick notes cleared"); openQuick(true); }
-      return;
-    }
     const ns = t.closest("[data-nstatus]"); if (ns) { $$("[data-nstatus]").forEach((b) => b.classList.toggle("on", b === ns)); return; }
     if (t.closest("#nMake")) {
       const title = $("#nTitle").value.trim();
       if (!title) return toast("Give it a title.");
-      const kind = t.closest("#nMake").hasAttribute("data-writing") ? "writing" : $("#nKind").value;
-      const other = kind === "other" || kind === "writing";        // a note about anything: no reading status
+      const kind = $("#nKind").value;
+      const other = kind === "other";        // a note about anything: no reading status
       const c = cid(), status = other ? "" : $("[data-nstatus].on")?.dataset.nstatus || "reading";
       const fields = { title, kind, status, finished: status === "finished" ? today() : null };
       S.log.push({ id: "c:" + c, ...fields, score: null, entries: 0, updated_at: now() });
@@ -636,10 +413,7 @@ const Journal = (() => {
     if (t.closest("#jAdd")) {
       const body = $("#jText").value.trim();
       if (!body) return toast("Write something first.");
-      const c = cid();
-      S.journal["c:" + c] = { id: "c:" + c, log_id: l.id, body, created_at: now(), updated_at: now() };
-      const ref = String(l.id).startsWith("c:") ? { log_cid: String(l.id).slice(2), item_id: l.item_id } : { log_id: l.id };
-      jop({ op: "entry_add", cid: c, ...ref, body, created_at: now() });
+      addEntry(l, body);
       return open(l.id);
     }
     const ed = t.closest("[data-jedit]");
@@ -686,5 +460,5 @@ const Journal = (() => {
 
   // an item's page → "write about it": its row (its season's, for TV), marked as opened to write, then opened
   const write = (it) => open(forItem(it, true).id);
-  return { render, open, forItem, write, remap, setStatus, statusOf, STATUS, quick: openQuick, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
+  return { render, open, forItem, write, remap, setStatus, statusOf, STATUS, quick, rows, addEntry, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
 })();

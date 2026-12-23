@@ -100,6 +100,6 @@ const Dictate = (() => {
 
   window.Native.dictation = handle;
   // no long-press menus or text selection on the dictation buttons
-  document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(".mic, #qNote")) e.preventDefault(); });
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(".mic")) e.preventDefault(); });
   return { begin, end, press, intoBox, mode: "", get active() { return !!cur; } };
 })();

@@ -2785,3 +2785,25 @@ html[data-g-tab=news] .bc-err{border-left-color:#c4301c;background:rgba(196,48,2
 .ep-air{display:flex;align-items:center;gap:8px;min-height:40px;border-top:1px solid var(--line)}.ep-air input{width:20px;height:20px}
 .com{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;margin:8px 0;background:#fffdf4;border:1.5px solid #2a211840;border-radius:6px;overflow:hidden;color:#2a2118}.com.mine{border-color:#2f7d3a}
 .com>div{padding:8px 8px 10px 0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}.com small{color:#5a4630}.com-pic{padding:0;border:0;min-height:102px;background:#2a211820}.com-pic img{width:100%;height:100%;object-fit:cover;display:block}.com-t{padding:0;border:0;background:none;text-align:left;color:#2a2118;font:700 .96rem/1.25 "Libre Baskerville",serif}
+
+/* ---------------- Jots and Keepers (js/jots.js) ---------------- */
+.jt{padding-bottom:110px}.jt-new textarea,.jt-find,.jt-j input[name=n],.jt-card input,.jt-card textarea{width:100%}.jt-new .btns{margin:8px 0 0}
+.jt-keep{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:16px -14px 0;padding:0 14px}.jt-keep:empty,.jt-tags:empty{display:none}.jt-keep::-webkit-scrollbar{display:none}
+.jt-keep button{flex:none;max-width:240px;min-height:42px;padding:6px 18px;border:1.5px solid var(--line);border-radius:21px;background:var(--surface);color:var(--ink);font:700 1rem var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jt-keep button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink,#fff)}
+.jt-card{display:block;margin:12px 0 0;padding:14px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:12px;background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.jt-card header{display:flex;align-items:center}.jt-card h3{flex:1;min-width:0;margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.jt-card nav{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px}.jt-card nav button{min-height:40px;padding:6px 14px;border:0;border-radius:8px;background:none;color:var(--ink-soft);font:700 .95rem var(--font-ui)}.jt-card nav button.on{background:var(--accent);color:var(--accent-ink,#fff)}
+.jt-lines button{display:block;width:100%;min-height:36px;padding:5px 0;border:0;background:none;color:var(--ink);font:1.1rem/1.4 var(--font-ui);text-align:left;overflow-wrap:anywhere}.jt-lines button:active{opacity:.55}
+.jt-v{display:grid;gap:6px;margin:10px 0 0}
+.jt-find{margin:16px 0 0}.jt-tags{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.jt-tag{padding:2px 10px;border:0;border-radius:12px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font:700 .9rem var(--font-ui)}.jt-tags .jt-tag{min-height:36px;padding:4px 14px;border-radius:18px}.jt-tag.on{background:var(--accent);color:var(--accent-ink,#fff)}
+.jt-list h4{margin:20px 0 2px;color:var(--ink-soft);font:700 .95rem var(--font-ui)}
+.jt-j{display:flex;gap:10px;padding:10px 0 4px;border-bottom:1px solid var(--line)}.jt-j form{flex:1;min-width:0}.jt-j:has(input[name=n]){display:block}.jt-w{flex:1;min-width:0}
+.jt-b{white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.05rem;line-height:1.5}.jt-url{display:inline;padding:0;border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;text-align:left}
+.jt-j.done .jt-b{text-decoration:line-through;opacity:.6}.jt-tick{flex:none;width:26px;height:26px;margin:0;accent-color:var(--accent)}
+.jt-f{display:flex;align-items:center;justify-content:space-between;color:var(--ink-soft);font-size:.85rem}.jt-more{width:44px;height:40px;border:0;background:none;color:var(--ink-soft);font-size:1.25rem;line-height:1}
+.jt-menu{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}.jt-menu b{width:100%;margin-top:4px;font-size:.92rem}.jt-menu .btn{min-height:40px}
+.jt-donebar{min-height:44px;margin-top:10px;padding:0;border:0;background:none;color:var(--ink-soft);font:700 .95rem var(--font-ui)}
+.qn-pic.wait::after{content:"Needs the computer";display:block;padding:6px;font-size:.72rem;color:#ddd}
+.jt-pick .ka-card{width:min(420px,92vw)}.jt-pick input{width:100%}.jt-rows{max-height:46vh;overflow:auto;margin:8px 0}.jt-rows button{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;min-height:46px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:1rem var(--font-ui);text-align:left}.jt-rows small{flex:none;color:var(--ink-soft)}

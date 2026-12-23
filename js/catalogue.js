@@ -387,5 +387,5 @@ const Catalogue = (() => {
     return false;
   }
   const show = (r) => info(r);       // (the Bulletin's Hot Off the Press opens its posters here)
-  return { render, byAuthor, show, want, coverSrc, warm, back, card, reg, retag, isShow, wished, department(cat) { C.cat = cat; C.tab = "shop"; C.view = ""; setTab("catalogue"); } };
+  return { render, find(q) { C.q = q; C.tab = "find"; C.view = ""; setTab("catalogue"); }, byAuthor, show, want, coverSrc, warm, back, card, reg, retag, isShow, wished, department(cat) { C.cat = cat; C.tab = "shop"; C.view = ""; setTab("catalogue"); } };
 })();
