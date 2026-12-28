@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>Babel</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain;display:block}video::cue{background:rgba(0,0,0,.6);color:#fff}</style>
+<video id="v" playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAAAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="></video>
+<script>
+/* the small floating window (FloatVideo.java): the video as it was playing in the app, then the next episodes on the phone */
+const C = JSON.parse(Float.conf()), v = document.getElementById("v"), seen = {};
+let n = -1, dub = null, told = 0, start = 0;
+const save = () => Float.state(JSON.stringify({ open: true, sid: C.sid, now: C.list[n].id, seen }));
+function mark(end) { if (v.duration) seen[C.list[n].id] = { t: end ? v.duration : v.currentTime, d: v.duration, end: !!end, at: Date.now() / 1000 }; save(); }
+function last() { if (n >= 0) mark(v.ended); return 1; }
+function look() { Float.look(!v.paused, v.videoWidth, v.videoHeight); }
+function cmd(c) {
+  if (c === "play") v.play(); else if (c === "pause") v.pause();
+  else if (v.duration) v.currentTime = Math.max(0, Math.min(v.duration - .5, v.currentTime + (c === "fwd" ? 10 : -10)));
+}
+function sync(force) {          // (another audio language is a file of its own, in step with the muted picture)
+  if (!dub || dub.readyState < 1) return;
+  const d = v.currentTime - dub.currentTime;
+  if (force || Math.abs(d) > .6) { dub.currentTime = v.currentTime; dub.playbackRate = v.playbackRate; }
+  else dub.playbackRate = v.playbackRate * (Math.abs(d) < .03 ? 1 : 1 + Math.max(-.1, Math.min(.1, d * .5)));
+  if (v.paused || v.seeking || v.readyState < 3) { if (!dub.paused) dub.pause(); } else if (dub.paused) dub.play().catch(() => {});
+}
+function play(i, t) {
+  n = i; start = t || 0;
+  const x = C.list[i];
+  v.replaceChildren();
+  if (dub) { dub.pause(); dub.removeAttribute("src"); dub = null; }
+  if (x.vtt) { const k = document.createElement("track"); k.kind = "subtitles"; k.default = true; k.src = URL.createObjectURL(new Blob([x.vtt], { type: "text/vtt" })); v.append(k); }
+  v.muted = !!x.dub;
+  if (x.dub) { dub = new Audio(x.dub); dub.preload = "auto"; dub.addEventListener("loadedmetadata", () => sync(true)); }
+  v.src = x.src;
+  v.play().catch(() => {});
+  save(); Float.tell();
+}
+v.addEventListener("loadedmetadata", () => { v.playbackRate = C.rate || 1; if (start > 1 && start < v.duration - 1) v.currentTime = start; if (v.textTracks[0]) v.textTracks[0].mode = "showing"; look(); });
+v.addEventListener("play", () => { look(); sync(true); });
+v.addEventListener("pause", () => { look(); sync(); if (n >= 0 && !v.ended) { mark(); Float.tell(); } });
+v.addEventListener("seeked", () => sync(true));
+v.addEventListener("timeupdate", () => { if (Math.abs(v.currentTime - told) > 5) { told = v.currentTime; mark(); Float.tell(); } });
+v.addEventListener("ended", () => { mark(true); Float.tell(); if (C.list[n + 1]) play(n + 1, 0); else Float.bye(); });
+v.addEventListener("error", () => { if (v.src) Float.bye(); });
+setInterval(sync, 400);
+play(0, C.t);
+</script>

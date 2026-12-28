@@ -1,0 +1,62 @@
+/* 25 Dec 2026: bigger things to tap, and the styles for comfort.js */
+.tabs button[hidden]{display:none!important}
+
+/* things to tap: 44 high where there's room; where the look has to stay small, the area around it answers too */
+.back{min-width:48px;min-height:44px;padding:0 10px}
+.it-ic{flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--ink);font-size:1.35rem;line-height:1}
+.it-ic.on{color:var(--accent)}
+.it-bar{gap:2px;padding-left:4px;padding-right:6px}
+.chips button{min-height:42px}
+.btn.sm{min-height:42px}
+.lh-ico{min-width:44px;min-height:44px}
+.lh-lay button{min-width:44px;min-height:42px}
+.sync-pill,.find-btn,.prof-chip{position:relative}
+.sync-pill{min-height:34px;overflow:visible}
+.sync-pill::after,.find-btn::after,.prof-chip::after{content:"";position:absolute;inset:-7px -4px}
+.lh-flt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0 0}.lh-flt .flt{padding:7px 11px;white-space:nowrap}
+.chips .lh-sum{flex:1 1 0;min-width:44px;min-height:42px;margin:0;padding:0 4px;border:0;background:none;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:.78rem;color:var(--ink-soft)}
+
+/* undo */
+.toast.has-undo{display:flex;align-items:center;gap:12px;width:max-content;padding:6px 6px 6px 16px;pointer-events:auto}
+.toast[hidden]{display:none!important}
+.toast [data-undo]{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:9px;background:rgba(128,128,128,.35);color:inherit;font:inherit;font-weight:800;text-decoration:underline}
+
+/* an item's page */
+.it-wait{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.im-list{display:grid;gap:8px}.im-list .btn{width:100%;min-height:48px;justify-content:flex-start;text-align:left}
+.im .cites{margin-bottom:12px}.im-list+.ka-row,.im-list+form{margin-top:12px}
+.ka-card>.field{display:grid;gap:4px;margin:0 0 12px}
+
+/* downloads that wait */
+.dl-acts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 10px}
+.badge.wait{background:color-mix(in srgb,var(--accent2,#ffc93c) 45%,var(--surface));color:var(--ink)}
+
+
+/* picking several */
+.picking #view :is([data-item],[data-lay-series]):not(.pc){position:relative}
+.picked{outline:4px solid var(--accent)!important;outline-offset:-2px;border-radius:8px}
+.picked::before{content:"✓"!important;position:absolute;top:4px;left:4px;z-index:9;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--accent-ink,#fff);font:800 15px/1 system-ui}
+.pick-bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(var(--surface),var(--surface)),var(--bg);color:var(--ink);border-top:var(--card-border,2px solid var(--line));box-shadow:0 -8px 24px rgba(0,0,0,.2)}
+.pick-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.pick-acts{display:flex;flex-wrap:wrap;gap:8px}
+.picking #view{padding-bottom:170px}.picking .hw-sw,.picking .dl-pill{display:none}
+#view :is([data-item],[data-lay-series]),#sheet .shelf [data-item]{-webkit-touch-callout:none}
+
+/* Settings */
+.tx-row{display:flex;align-items:center;gap:12px;min-height:48px}.tx-row input{flex:1}.tx-row span{font-size:.9rem}
+.tb-row{display:flex;align-items:center;gap:8px;min-height:48px;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}.tb-row .check{flex:1;display:flex;align-items:center;gap:10px;min-height:44px;margin:0}.tb-row i{font-style:normal;width:1.4em;text-align:center}
+.tb-row .btn{min-width:46px;justify-content:center}
+.tips h4{margin:22px 0 2px;font-size:1.15rem;color:var(--accent)}.tips h4:first-child{margin-top:0}.tips dl{margin:0}.tips dt{margin-top:10px;font-weight:700}.tips dd{margin:1px 0 0;color:var(--ink-soft)}
+
+/* the reader's Aa */
+.vs-faces{display:flex;flex-wrap:wrap;gap:8px}.vs-faces .btn.on,[data-vs-brightx].on{background:var(--accent);color:var(--accent-ink,#fff)}
+.picked.some{outline-style:dashed!important}
+
+/* big text: the wheel's cards grow with it; the index tabs' names stop where they'd be cut off */
+.ss{--ss-h:4.75rem}
+[data-nav=folders] .tabs button[data-tab] span{font-size:min(.72rem,11.5px);letter-spacing:.03em}
+[data-nav=folders] .tabs button[data-tab] b{font-size:min(1rem,18px)}
+
+/* Galaxy and Gruvbox: a lit stamp is filled with its colour (its own rule for every stamp hid that: dark words on a dark box) */
+:is([data-theme=galaxy],[data-theme=gruvbox]) .st-p.on{background:var(--sc);border-color:var(--sc)}
+[data-nav=folders] .tabs button[data-tab=press] span{font-size:min(.68rem,10.5px);letter-spacing:0;max-height:calc(100% - 22px)}
+.ss-empty{box-sizing:border-box;max-width:100%;padding:0 22px;text-align:center}

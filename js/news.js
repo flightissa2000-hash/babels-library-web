@@ -1,10 +1,10 @@
-/* The News on the phone: the computer's Babel Gazette, passed through the computer. Each desk is a stack of rows you
-   swipe sideways (Science by subject; Local: things to do first, then county, city, state, country). A story opens in a
+/* The News on the phone: the computer's Babel Gazette, passed through the computer. Three desks fold open, and
+   in each its sections do (Science by subject; Local: things to do first, then county, city, state, country; Physics papers by field). A story opens in a
    reader here; ⤓ Keep has the computer file it in the library as an article. */
 const NewsTab = (() => {
-  const N = { desk: "science", sci: null, loc: null, editing: false, seq: 0 };
+  const kept = load("gazette-page.json", null) || { desk: "science", sec: { science: "labs", local: "events" } };
+  const N = { desk: kept.desk, sec: kept.sec, all: {}, sci: null, loc: null, editing: false, seq: 0 };
   const KIND = { vote: "Vote", ordinance: "Ordinance", meeting: "Meeting", election: "Election", budget: "Budget", event: "Event" };
-  const LEVEL = { events: "Out & about", county: "County", city: "City", state: "State", country: "Country" };
   const ago = (t) => { if (!t) return ""; const s = Date.now() / 1000 - t; return s < 3600 ? Math.max(1, Math.round(s / 60)) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : s < 172800 ? "yesterday" : Math.round(s / 86400) + " days ago"; };
   const note = (t) => `<p class="empty">${t}</p>`;
   let shown = [];
@@ -16,9 +16,8 @@ const NewsTab = (() => {
   const syncFin = () => { if (Date.now() - finAt < 60000) return; finAt = Date.now();
     api("GET", "/sync/broadcast/journal").then((r) => { store("bc-journal.json", r.articles || []); setFin(r.articles); paintFin(); }).catch(() => { finAt = 0; }); };
   const finOf = (x) => x.paper ? { title: x.paper.title, link: x.paper.link || x.paper.doi, source: x.paper.journal, date: null } : x;
-  const finBtn = (i, x) => { const on = fin.has(finOf(x).link); return `<span class="nz-fin ${on ? "on" : ""}" data-nz-fin="${i}" role="button" aria-label="${on ? "Finished. Tap to take it back" : "Mark it finished"}">✓</span>`; };
   function paintFin() {
-    document.querySelectorAll("[data-nz-fin]").forEach((x) => { const o = shown[Number(x.dataset.nzFin)]; if (o) x.classList.toggle("on", fin.has(finOf(o).link)); });
+    document.querySelectorAll("[data-nz-fin]").forEach((x) => { const o = shown[Number(x.dataset.nzFin)]; if (!o) return; const on = fin.has(finOf(o).link); x.classList.toggle("on", on); x.closest(".gz-it")?.classList.toggle("on", on); });
     document.querySelectorAll("#sheet [data-nz-rdone]").forEach((x) => { const on = fin.has(x.dataset.nzRdone); x.classList.toggle("on", on); x.textContent = on ? "✓ Finished" : x.closest(".bc-rend") ? "✓ I've finished it" : "✓ Finished?"; });
   }
   async function finish(x, on) {
@@ -108,9 +107,8 @@ const NewsTab = (() => {
   }
   const phAgo = (d) => { const t = new Date(d + "T12:00:00"), days = Math.round((Date.now() - t) / 86400000); return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 31 ? `${days} days ago` : t.toLocaleDateString([], { month: "short", day: "numeric" }); };
   const phCard = (x) => {
-    const i = shown.push({ paper: x }) - 1;
     const who = x.authors.length ? x.authors[0].split(" ").slice(-1)[0] + (x.authors.length > 1 ? " et al." : "") : "";
-    return `<button class="nz-card noimg ph-card k-${x.kind}" data-nz-open="${i}">${finBtn(i, shown[i])}<span class="nz-kind ph-j">${esc(x.short)}${x.kind !== "paper" ? ` · ${x.kind === "review" ? "Review" : "Letter"}` : ""}</span><b>${esc(x.title)}</b><small>${esc([who, phAgo(x.date)].filter(Boolean).join(" · "))}</small></button>`;
+    return item({ paper: x }, x.title, [x.short, x.kind === "review" ? "Review" : x.kind === "letter" ? "Letter" : "", who, phAgo(x.date)].filter(Boolean).join(" · "), "");
   };
   async function renderPhysics(v, fill) {
     const f = PHF(), fc = focusOf(f), key = fc ? fc.key : "all";
@@ -139,7 +137,7 @@ const NewsTab = (() => {
       const rv = allIn.filter((x) => x.kind === "review").length, lt = allIn.filter((x) => x.kind === "letter").length;
       const sub = [`${allIn.length} paper${allIn.length === 1 ? "" : "s"}${allIn.length > items.length ? ` (newest ${items.length} here)` : ""}`, rv ? `${rv} review${rv === 1 ? "" : "s"}` : "", lt ? `${lt} letter${lt === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
       const canFocus = g.id && !(fc && fc.kind === "subfield" && fc.id === g.id);
-      return `<section class="nz-row r-ph-field"><h2>${canFocus ? `<button class="ph-fh" data-ph-field="${esc(g.id)}" data-ph-name="${esc(name)}">` : "<span>"}<small>${esc(sub)}</small>${esc(name)}${canFocus ? ` <i>focus ›</i></button>` : "</span>"}</h2><div class="nz-strip">${items.map(phCard).join("")}</div></section>`;
+      return sec("f" + (g.id || name), name, items, phCard, (x) => x.title, `<p class="hint">${esc(sub)}</p>${canFocus ? `<button class="gz-more" data-ph-field="${esc(g.id)}" data-ph-name="${esc(name)}">Only this field</button>` : ""}`);
     }).join("");
     fill(chips + bar + rows + (have.items.length ? "" : note(fc && fc.kind === "keyword" ? `No open-access papers mention “${esc(fc.term)}” lately. Try other words (🔍).` : "Nothing here lately.")) + `<p class="hint ph-src">From OpenAlex, the open catalogue of research: ${JOURNALS.length + BROAD.length} well-cited physics journals (and the physics in Nature, Science and their open siblings). Every paper here is free to read.</p>`);
   }
@@ -156,13 +154,26 @@ const NewsTab = (() => {
     sh.hidden = false; sh.scrollTop = 0;
   }
 
-  const card = (s) => {
-    const i = shown.push(s) - 1;
-    return `<button class="nz-card ${s.image ? "" : "noimg"}" data-nz-open="${i}">${finBtn(i, s)}${s.image ? `<span class="nz-pic"><img loading="lazy" alt="" src="${esc(s.image)}" onerror="this.parentElement.remove()"></span>` : ""}
-      ${s.kind ? `<span class="nz-kind k-${s.kind}">${KIND[s.kind] || s.kind}</span>` : ""}<b>${esc(s.title)}</b><small>${esc(s.source)}${s.date ? " · " + ago(s.date) : ""}</small></button>`;
-  };
-  const row = (key, label, sub, items) => `<section class="nz-row r-${key}"><h2>${sub ? `<small>${esc(sub)}</small>` : ""}${esc(label)}</h2>
-      ${items.length ? `<div class="nz-strip">${items.map(card).join("")}</div>` : note("Nothing here right now.")}</section>`;
+  /* a story, one line of the page: opens in the reader; ✓ marks it finished */
+  const item = (o, title, by, img, kind) => { const i = shown.push(o) - 1, on = fin.has(finOf(o).link);
+    return `<div class="gz-it ${on ? "on" : ""}"><button class="gz-go" data-nz-open="${i}"><span>${kind || ""}<b>${esc(title)}</b><small>${esc(by)}</small></span>${img ? `<img loading="lazy" alt="" src="${esc(img)}" onerror="this.remove()">` : ""}</button><button class="gz-fin ${on ? "on" : ""}" data-nz-fin="${i}" aria-label="${on ? "Finished. Tap to take it back" : "Mark it finished"}">✓</button></div>`; };
+  const card = (s) => item(s, s.title, s.source + (s.date ? " · " + ago(s.date) : ""), s.image, s.kind ? `<span class="nz-kind k-${s.kind}">${KIND[s.kind] || s.kind}</span>` : "");
+  /* a section folds open to its own stories, one at a time in each desk; closed, it shows its newest headline */
+  const FEW = 8;
+  function sec(key, label, items, draw, top, extra = "") {
+    const on = N.sec[N.desk] === key, all = N.all[N.desk + key];
+    return `<section class="gz-sec r-${esc(key)}"><button class="gz-s" data-gz-sec="${esc(key)}" aria-expanded="${on}"><span><b>${esc(label)}</b>${on ? "" : `<small>${esc(items.length ? top(items[0]) : "Nothing here right now")}</small>`}</span><i class="gz-c"></i></button>
+      ${on ? `${extra}${items.slice(0, all ? undefined : FEW).map(draw).join("") || note("Nothing here right now.")}${items.length > FEW && !all ? `<button class="gz-more" data-gz-all="${esc(key)}">Show all ${items.length}</button>` : ""}` : ""}</section>`;
+  }
+  const row = (key, label, sub, items) => sec(key, label, items, card, (s) => s.title);
+  /* the newest headline under a desk that's folded away, from what's already on the phone */
+  function peek(k) {
+    try {
+      if (k === "physics") { if (!N.physBy) N.physBy = load(PHYS_KEEP, null) || {}; return (N.physBy.all?.items || [])[0]?.title || "Open-access papers, by field"; }
+      const d = k === "science" ? N.sci || Online.recall("/sync/news/science") : N.loc || Online.recall("/sync/news/local");
+      return (d.sections.find((s) => s.items.length) || {}).items[0].title;
+    } catch (e) { return k === "science" ? "Labs, physics, space, life, health and more" : "Things to do, and news near you"; }
+  }
 
   async function render(v) {
     const id = ++N.seq;
@@ -173,16 +184,17 @@ const NewsTab = (() => {
     const head = `<div class="ct-head nz-head"><header class="ct-mast">
         <div class="ct-issue"><span>${esc(new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</span><span>Delivered daily · free</span></div>
         <h1><small>Babel's</small> Daily <button class="ct-swap${flip ? " flip" : ""}" data-press="broadcast" type="button" aria-label="Gazette. Tap for the Broadcast Desk">Gazette</button></h1>
-        <div class="ct-strap">★ All the news that fits ★ Tap Gazette for the Broadcast Desk ★</div></header>
-      <nav class="ct-views">${[["science", "Science desk", "#8fc7d9", "Desk A"], ["local", "Local desk", "#f08a6b", "Desk B"], ["physics", "Physics papers", "#b9a3e8", "Desk C"]].map(([k, n, c, d]) => `<button data-nz-desk="${k}" class="${N.desk === k ? "on" : ""}" style="--tab:${c}"><i>${d}</i><b>${n}</b></button>`).join("")}</nav></div>`;
-    const fill = (html) => { if (id === N.seq && S.tab === "news") v.innerHTML = head + html; };
+        <div class="ct-strap">★ All the news that fits ★ Tap Gazette for the Broadcast Desk ★</div></header></div>`;
+    const DESKS = [["science", "Science"], ["local", "Local"], ["physics", "Physics papers"]];
+    const fill = (html) => { if (id === N.seq && S.tab === "news") v.innerHTML = head + DESKS.map(([k, n]) => { const on = N.desk === k; return `<section class="gz-desk"><button class="gz-h" data-nz-desk="${k}" aria-expanded="${on}"><span><b>${n}</b>${on ? "" : `<small>${esc(peek(k))}</small>`}</span><i class="gz-c"></i></button>${on ? `<div class="gz-body">${html}</div>` : ""}</section>`; }).join(""); };
+    if (!N.desk) return fill("");
     if (N.desk === "physics") return renderPhysics(v, fill);
     if (N.desk === "science") {
       if (!N.sci && !N.fresh && Online.recall("/sync/news/science")) { N.sci = Online.recall("/sync/news/science"); N.sciAt = 0; }
       if (N.sci && !N.fresh && (!N.sciAt || (N.sciAt > 1 && Date.now() - N.sciAt > 900000))) { N.sciAt = 1; api("GET", "/sync/news/science").then((d) => { const was = JSON.stringify(N.sci); N.sci = d; N.sciAt = Date.now(); if (JSON.stringify(d) !== was && S.tab === "news" && N.desk === "science" && $("#sheet").hidden) render(v); }).catch(() => { N.sciAt = 0; }); }
       if (!N.sci) { fill(note("The presses are rolling…")); try { N.sci = await api("GET", "/sync/news/science" + (N.fresh ? "?fresh=1" : "")); N.fresh = false; N.sciAt = Date.now(); } catch (e) { return fill(note(esc(e.message))); } }
       shown = [];
-      fill(`<div class="nz-where"><span>The <b>Science desk</b></span><button class="btn sm" data-nz-refresh>↻</button></div>` + N.sci.sections.map((s) => row(s.key, s.label, "", s.items)).join(""));
+      fill(N.sci.sections.map((s) => row(s.key, s.label, "", s.items)).join("") + `<button class="gz-more" data-nz-refresh>Look for new stories</button>`);
       return;
     }
     if (!N.loc && !N.fresh && !N.moved && Online.recall("/sync/news/local")) { N.loc = Online.recall("/sync/news/local"); N.locAt = 0; }
@@ -200,7 +212,7 @@ const NewsTab = (() => {
     }
     shown = [];
     fill(`<div class="nz-where"><span>Covering <b>${esc([p.county, p.city || p.seat, p.state].filter(Boolean).join(" · "))}</b></span><button class="btn sm" data-nz-edit>Change</button><button class="btn sm" data-nz-refresh>↻</button></div>`
-      + N.loc.sections.map((s) => row(s.key, s.label, LEVEL[s.key], s.items)).join(""));
+      + N.loc.sections.map((s) => row(s.key, s.label, "", s.items)).join(""));
   }
 
   /* reading a story here, in the sheet */
@@ -219,7 +231,7 @@ const NewsTab = (() => {
       sh.innerHTML = bar(a.url) + `<div class="it-body nz-read"><p class="nz-kick">${esc(a.site || s.source)}${s.date ? " · " + ago(s.date) : ""}</p><h1>${esc(a.title || s.title)}</h1>
         ${a.dek ? `<p class="nz-dek">${esc(a.dek)}</p>` : ""}${a.by ? `<p class="nz-rby">By ${esc(a.by)}</p>` : ""}
         ${a.image ? `<img class="nz-hero" alt="" src="${esc(a.image)}" onerror="this.remove()">` : ""}<div class="nz-text">${text}</div>
-        ${short ? `<p class="nz-more">${a.blocks.length ? "That's all the site lets through here." : "This site doesn't let its stories be read outside its pages."} <button class="btn sm" data-go-url="${esc(a.url)}">Read it there ↗</button></p>` : ""}${endDone(s)}</div>`;
+        ${short ? `<p class="nz-more">${a.summary ? "This is the site's own summary: it isn't letting Babel have the full stories." : a.blocks.length ? "That's all the site lets through here." : "This site doesn't let its stories be read outside its pages."} <button class="btn sm" data-go-url="${esc(a.url)}">Read it there ↗</button></p>` : ""}${endDone(s)}</div>`;
     } catch (e) {
       const b = sh.querySelector(".nz-read"); if (b) b.insertAdjacentHTML("beforeend", `<p class="nz-more">Couldn't fetch the story (${esc(e.message)}). <button class="btn sm" data-go-url="${esc(s.link)}">Read it there ↗</button></p>${endDone(s)}`);
     }
@@ -228,7 +240,10 @@ const NewsTab = (() => {
   document.addEventListener("click", async (e) => {
     const t = e.target;
     const pr = t.closest("[data-press]"); if (pr) { window.__pressFlip = true; return setTab(pr.dataset.press); }      // (the Newsstand: News ⇄ catalogue)
-    const d = t.closest("[data-nz-desk]"); if (d) { N.desk = d.dataset.nzDesk; N.editing = false; return render($("#view")); }
+const turn = async (sel) => { store("gazette-page.json", { desk: N.desk, sec: N.sec }); await render($("#view")); const h = document.querySelector(sel); if (h) { const y = h.getBoundingClientRect().top; if (y < 60 || y > innerHeight * 0.6) $("#view").scrollTop += y - 64; } };
+    const d = t.closest("[data-nz-desk]"); if (d) { const k = d.dataset.nzDesk; N.desk = N.desk === k ? "" : k; N.editing = false; return turn(`[data-nz-desk=${k}]`); }
+    const gs = t.closest("[data-gz-sec]"); if (gs) { const k = gs.dataset.gzSec; N.sec[N.desk] = N.sec[N.desk] === k ? "" : k; return turn(`[data-gz-sec="${CSS.escape(k)}"]`); }
+    const ga = t.closest("[data-gz-all]"); if (ga) { N.all[N.desk + ga.dataset.gzAll] = true; const y = $("#view").scrollTop; await render($("#view")); $("#view").scrollTop = y; return; }
     const fc = t.closest("[data-nz-fin]");          // ✓ on a card
     if (fc) { e.stopPropagation(); const x = shown[Number(fc.dataset.nzFin)]; try { await finish(x, !fin.has(finOf(x).link)); } catch (err) { toast(err.message); } return; }
     const rd = t.closest("#sheet [data-nz-rdone]");  // ✓ in the reader's buttons or at the story's end

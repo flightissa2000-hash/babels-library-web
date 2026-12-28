@@ -31,67 +31,67 @@ const Jukebox = (() => {
   const playable = (it) => onPhone(it);
   const getting = (it) => !!S.downloads[it.id];
 
-  /* ---------------- the jukebox in the Music area: albums as selection strips, grouped like the library ---------------- */
+  /* ---------------- the Library's Music drawer (28 Dec 2026, the user's pick B): a rack of cassettes, spines out. A tap pulls one
+     out where it stands. Albums, Artists or Songs; and All, or only what's on this phone ---------------- */
+  const M = { tab: "albums", here: false, ...load("music-page.json", {}), open: "", artist: "", more: false };
+  const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const GET = svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'), HERE = svg('<path d="M5 12l5 5 9-10"/>'), MORE = svg('<circle cx="5" cy="12" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="19" cy="12" r="1.500"/>'), SHUF = svg('<path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3-1.500 4-3M14 9c1-1.300 2-2 4-2h3M18 4l3 3-3 3M18 14l3 3-3 3"/>');
+  const by = (t) => t.album_artist || (t.authors || [])[0] || "Unknown artist";
+  let songsNow = [];
+  const count = (a) => a.tracks.filter(onPhone).length;
+  const chip = (a) => { const n = a.tracks.length, h = count(a); return a.tracks.some(getting) ? `Getting, ${h} of ${n}` : h === n ? "On phone" : h ? `${h} of ${n}` : ""; };
+  const artOf = (a) => (a.cover ? cover(a.cover, false) : `<span class="jx-vinyl"></span>`);
+  function songRow(t, i, attr, small) {
+    const h = onPhone(t);
+    return `<li class="${h ? "" : "off"}" data-jx-id="${t.id}"><button class="jx-trk" ${attr}="${i}">${small ? `<span class="jx-sm">${t.has_cover ? cover(t, false) : `<span class="jx-vinyl"></span>`}</span><span class="tt"><b>${esc(t.title)}</b><small>${esc(by(t))}</small></span>` : `<span class="tn">${t.track || i + 1}</span><span class="tt">${esc(t.title)}</span>`}<span class="td">${t.duration ? fmt(t.duration) : ""}</span></button>
+      ${h ? `<span class="jx-ok" title="On this phone">${HERE}</span>` : getting(t) ? `<span class="jx-ok way">…</span>` : t.has_file ? `<button class="jx-q" data-jx-one="${t.id}" aria-label="Get ${esc(t.title)} from the computer">${GET}</button>` : `<span class="jx-ok"></span>`}</li>`;
+  }
+  function spine(a) {
+    const i = albumsNow.push(a) - 1, on = M.open === a.key, c = chip(a);
+    return `<div class="jx-tape${on ? " out" : ""}"><button class="jx-spine" data-jx-spine="${i}" aria-expanded="${on}" style="--c:${colorFor(a.cover || a.tracks[0])}"><span class="jx-sm">${artOf(a)}</span><span class="jx-st"><b>${esc(a.title)}</b><small>${esc(a.artist)}</small></span><em class="jx-chip"${c ? "" : " hidden"}>${c}</em></button>${on ? pulled(a, i) : ""}</div>`;
+  }
+  function pulled(a, i) {
+    const n = a.tracks.length, h = count(a), miss = a.tracks.filter((t) => !onPhone(t) && !getting(t) && t.has_file).length, list = M.here ? a.tracks.filter(onPhone) : a.tracks;
+    return `<div class="jx-pulled" data-jx-in="${i}"><div class="jx-ph"><span class="jx-pc">${artOf(a)}</span><div><h3>${esc(a.title)}</h3><p>${esc(a.artist)}${a.year ? `, ${esc(a.year)}` : ""}</p><p class="jx-pn">${h === n ? "On this phone" : h ? `${h} of ${n} on this phone` : "On the computer"}</p></div></div>
+      <div class="jx-pb"><button class="btn primary" data-jx-a="play">Play</button><button class="btn" data-jx-a="shuffle">Shuffle</button><button class="btn" data-jx-more aria-expanded="${M.more}" aria-label="More">${MORE}</button></div>
+      ${M.more ? `<div class="jx-pm"><button data-jx-a="next">Play it next</button><button data-jx-a="queue">Add to the queue</button>${window.Remote && S.conn.token ? `<button data-jx-a="pc">Play it on the computer</button>` : ""}</div>` : ""}
+      ${miss ? `<button class="btn jx-getall" data-jx-a="get">${GET}${h ? (miss === 1 ? "Get the last song" : `Get the other ${miss}`) : "Get it from the computer"}</button>` : ""}
+      <ol class="jx-tracks">${list.map((t) => songRow(t, a.tracks.indexOf(t), "data-jx-t")).join("")}</ol></div>`;
+  }
   function html(groups) {
-    const seen = new Set();
-    albumsNow = [];
-    const sections = [];
-    let n = 0;
-    groups.forEach(([name, items], gi) => {
-      const list = albums(items).filter((a) => !seen.has(a.key));
-      list.forEach((a) => seen.add(a.key));
-      if (!list.length) return;
-      const letter = String.fromCharCode(65 + (n++ % 26));
-      // (a group named after its only album says nothing new: those run together in one panel, each keeping its letter)
-      const named = !(list.length === 1 && String(name).toLowerCase() === list[0].title.toLowerCase());
-      const strips = list.map((a, i) => {
-        albumsNow.push(a);
-        return `<button class="jx-strip" data-jx-album="${albumsNow.length - 1}">
-          <span class="jx-art">${a.cover ? cover(a.cover, false) : `<span class="jx-vinyl"></span>`}<span class="jx-code">${letter}${i + 1}</span>
-            <span class="jx-go" data-jx-playalbum="${albumsNow.length - 1}" aria-label="Play">▶</span></span>
-          <span class="jx-t"><b>${esc(a.title)}</b><small>${esc(a.artist)}</small><small class="jx-st">${stripNote(a)}</small></span><i class="jx-dl"><i></i></i></button>`;
-      }).join("");
-      const last = sections[sections.length - 1];
-      if (!named && last && !last.name) last.strips += strips;
-      else sections.push({ name: named ? `<b>${letter}</b>${esc(name)}` : "", strips });
-    });
-    sections.forEach((s, i) => (sections[i] = `<div class="jx-row">${s.name ? `<span class="jx-rowname">${s.name}</span>` : ""}<div class="jx-strips">${s.strips}</div></div>`));
-    return `<div class="jukebox"><div class="jx-arch"><span class="jx-neon"></span><b>BABEL</b><small>SELECT · A · SONG</small></div>
-      <div class="jx-window" id="jxWindow">${windowHtml()}</div>
-      <div class="jx-dial"><button class="btn" data-jx-all>⤨ Shuffle all</button><button class="btn" data-jx-open>☰ Now playing</button></div>
-      <div class="jx-cards">${sections.join("") || `<p class="empty">No music yet.</p>`}</div><div class="jx-grille"><i></i><i></i><i></i><i></i><i></i></div></div>`;
+    albumsNow = []; songsNow = [];
+    const items = [...new Set(groups.flatMap(([, l]) => l))], every = albums(items), list = M.here ? every.filter(count) : every;
+    let body = "";
+    if (M.tab === "songs") {
+      songsNow = items.filter((t) => t.kind === "music" && (!M.here || onPhone(t))).sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { sensitivity: "base", numeric: true }));
+      body = `<ol class="jx-tracks jx-songs">${songsNow.slice(0, S.limit).map((t, i) => songRow(t, i, "data-jx-s", true)).join("")}</ol>${songsNow.length > S.limit ? `<button class="btn more" id="more">Show more</button>` : ""}`;
+    } else if (M.tab === "artists") {
+      const m = new Map(); for (const a of list) { const k = a.artist.toLowerCase(); if (!m.has(k)) m.set(k, []); m.get(k).push(a); }
+      body = `<div class="jx-arts">${[...m].sort(([a], [b]) => a.localeCompare(b)).map(([k, l]) => { const on = M.artist === k, two = [l.find((a) => a.cover) || l[0]]; const z = l.find((a) => a !== two[0]); if (z) two.push(z);
+        return `<section class="${on ? "on" : ""}"><button class="jx-art1" data-jx-artist="${esc(k)}" aria-expanded="${on}"><span class="jx-two">${two.reverse().map((a) => `<i>${artOf(a)}</i>`).join("")}</span><span class="jx-st"><b>${esc(l[0].artist)}</b><small>${l.length === 1 ? esc(l[0].title) : `${l.length} albums`}</small></span></button>${on ? `<div class="jx-rack">${l.map(spine).join("")}</div>` : ""}</section>`; }).join("")}</div>`;
+    } else {
+      const seen = new Set(); let last = null;
+      body = `<div class="jx-rack">${groups.map(([name, l]) => {
+        const g = albums(l).map((a) => list.find((x) => x.key === a.key)).filter((a) => a && !seen.has(a.key)); g.forEach((a) => seen.add(a.key)); if (!g.length) return "";
+        // (a group that is just its one album needs no label)
+        const label = g.length === 1 && String(name).toLowerCase() === g[0].title.toLowerCase() ? "" : name, h = label && label !== last ? `<h4>${esc(label)}</h4>` : ""; last = label; return h + g.map(spine).join("");
+      }).join("")}</div>`;
+    }
+    const none = M.tab === "songs" ? !songsNow.length : !list.length;
+    return `<div class="jx-page"><div class="jx-seg" role="group" aria-label="Show">${[["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"]].map(([k, n]) => `<button data-jx-tab="${k}" aria-pressed="${M.tab === k}">${n}</button>`).join("")}</div>
+      <div class="jx-line"><div class="jx-seg" role="group" aria-label="Which music">${[["", "All"], ["1", "On this phone"]].map(([k, n]) => `<button data-jx-here="${k}" aria-pressed="${M.here === !!k}">${n}</button>`).join("")}</div><button class="jx-mix" data-jx-all aria-label="Shuffle everything on this phone">${SHUF}</button></div>
+      ${none ? `<p class="empty">${M.here ? "No music on this phone yet. Get an album under All." : "No music yet."}</p>` : body}</div>`;
   }
-  /* an album strip's small print: its songs, how many are on the phone, and any coming from the computer */
-  function stripNote(a) {
-    const n = a.tracks.length, here = a.tracks.filter(onPhone).length, coming = a.tracks.filter(getting).length;
-    const songs = `${n} ${n === 1 ? "song" : "songs"}`;
-    if (coming) return `⬇ ${here} of ${n} here`;
-    return here === n ? `${songs} · 📱` : here ? `${songs} · ${here} 📱` : songs;
-  }
-  /* downloads moving: each album strip with songs on the way shows how far along they are (gone once they're here) */
+  /* downloads moving: each cassette says how many of its songs are here */
+  let drew = "";
   function paintDl() {
-    document.querySelectorAll(".jx-strip[data-jx-album]").forEach((el) => {
-      const a = albumsNow[Number(el.dataset.jxAlbum)];
-      if (!a) return;
-      let done = 0, total = 0;
-      for (const t of a.tracks) {
-        if (!getting(t)) continue;
-        const st = S.dlState[S.downloads[t.id]];
-        total += (st && st.total) || t.file_size || 0; done += (st && st.done) || 0;
-      }
-      const on = a.tracks.some(getting);
-      el.classList.toggle("getting", on);
-      el.querySelector(".jx-dl i").style.width = on ? Math.max(3, total ? (100 * done) / total : 0) + "%" : "0";
-      el.querySelector(".jx-st").textContent = stripNote(a);
-    });
+    document.querySelectorAll("[data-jx-spine]").forEach((el) => { const a = albumsNow[+el.dataset.jxSpine], c = el.querySelector(".jx-chip"); if (!a) return; const t = chip(a); if (c.textContent !== t) { c.textContent = t; c.hidden = !t; } });
+    // (a song that has just arrived gets its tick)
+    const now = [...document.querySelectorAll("[data-jx-id]")].map((el) => { const t = S.items[el.dataset.jxId]; return t ? (onPhone(t) ? 2 : getting(t) ? 1 : 0) : 0; }).join("");
+    if (drew && now.length === drew.length && now !== drew && $("#sheet").hidden && !Reader.open && document.activeElement?.tagName !== "INPUT") { drew = ""; return render(); }
+    drew = now;
   }
-  function windowHtml() {
-    const t = cur();
-    if (!t) return `<div class="jx-idle">Pick a record below, or ⤨ shuffle everything</div>`;
-    return `<span class="jx-rec ${audio.paused ? "" : "spin"}">${t.has_cover ? cover(t, false) : ""}</span>
-      <span class="jx-np"><small>NOW PLAYING</small><b>${esc(t.title)}</b><small>${esc([t.album_artist || (t.authors || [])[0], t.album].filter(Boolean).join(" · "))}</small></span>
-      <span class="jx-mini">${controls()}</span>`;
-  }
+  const paintNow = () => { const t = cur(); document.querySelectorAll("[data-jx-id]").forEach((el) => el.classList.toggle("now", !!t && el.dataset.jxId === String(t.id))); };
   const controls = (big) => `<button class="jx-b ${J.shuffle ? "on" : ""}" data-jx="shuffle" aria-label="Shuffle">⤨</button><button class="jx-b" data-jx="prev" aria-label="Previous">⏮</button>
     <button class="jx-b jx-play" data-jx="toggle" aria-label="Play or pause">${audio.paused ? "▶" : "❚❚"}</button><button class="jx-b" data-jx="next" aria-label="Next">⏭</button>
     <button class="jx-b ${J.repeat !== "off" ? "on" : ""}" data-jx="repeat" aria-label="Repeat">${J.repeat === "one" ? "🔂" : "🔁"}</button>${big ? "" : ""}`;
@@ -118,19 +118,19 @@ const Jukebox = (() => {
   function openNow() {
     const sh = $("#sheet"), t = cur();
     const up = J.order.slice(J.pos + 1).map((i, k) => ({ it: S.items[J.tracks[i]], n: J.pos + 1 + k })).filter((x) => x.it);
-    sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>Jukebox</h2></div>
-      <div class="it-body jx-now">${t ? `<div class="jx-bigrec ${audio.paused ? "" : "spin"}">${t.has_cover ? cover(t, false) : ""}<i></i></div>
-        <h3>${esc(t.title)}</h3><p class="hint">${esc([t.album_artist || (t.authors || [])[0], t.album].filter(Boolean).join(" · "))}</p>
-        <input type="range" id="jxSeek" min="0" max="${audio.duration || 0}" step="1" value="${audio.currentTime || 0}"><div class="jx-times"><span id="jxAt">${fmt(audio.currentTime)}</span><span id="jxDur">${fmt(audio.duration)}</span></div>
-        <div class="jx-ctl">${controls(true)}</div>${window.Nap ? Nap.row("song") : ""}` : `<p class="empty">Nothing playing.</p>`}
-        <h3 class="jx-qh">Up next${J.shuffle ? " (shuffled)" : ""}${up.length ? `<button class="btn sm" data-jx="clear">Clear</button>` : ""}</h3>
-        ${up.length ? `<ol class="jx-queue">${up.map((x) => `<li><button class="jx-qgo" data-jx-jump="${x.n}"><b>${esc(x.it.title)}</b><small>${esc(x.it.album || "")}</small></button>
-          <button class="jx-q" data-jx-up="${x.n}" aria-label="Move up">▲</button><button class="jx-q" data-jx-del="${x.n}" aria-label="Remove">✕</button></li>`).join("")}</ol>` : `<p class="hint">Nothing queued. Add albums or songs with ＋.</p>`}
-        ${t ? `<div class="btns"><button class="btn danger sm" data-jx="stop">Stop and clear</button></div>` : ""}</div>`;
+    const queue = up.length ? `<ol class="jx-queue">${up.map((x) => `<li><button class="jx-qgo" data-jx-jump="${x.n}"><b>${esc(x.it.title)}</b><small>${esc(x.it.album || "")}</small></button>
+          <button class="jx-q" data-jx-up="${x.n}" aria-label="Move up">▲</button><button class="jx-q" data-jx-del="${x.n}" aria-label="Remove">✕</button></li>`).join("")}</ol><button class="btn" data-jx="clear">Clear</button>` : `<p>Nothing queued. Add albums or songs with ＋.</p>`;
+    sh.innerHTML = t ? Tape.win({ who: "jx", close: "data-close", kind: "Music", title: t.title || "", by: t.album_artist || (t.authors || [])[0] || "", part: t.album || "", playing: !audio.paused, seek: "jxSeek", now: "jxAt", end: "jxDur", max: audio.duration, at: audio.currentTime,
+      keys: [{ at: `data-jx="prev"`, ic: "prev", say: "Previous song" }, { at: `data-jx="toggle"`, ic: audio.paused ? "play" : "pause", say: audio.paused ? "Play" : "Pause" }, { at: `data-jx="next"`, ic: "next", say: "Next song" }],
+      foot: [[`data-jx="shuffle"`, "Shuffle", J.shuffle], [`data-jx="repeat"`, J.repeat === "one" ? "Repeat one" : "Repeat", J.repeat !== "off"], ["nap", "Sleep", !!(window.Nap && Nap.on)], [`data-jx="stop"`, "Stop"]],
+      panels: { nap: { title: "Stop playing after", html: window.Nap ? Nap.row("song") : "" }, list: { title: `Up next${J.shuffle ? " (shuffled)" : ""}`, html: queue } } })
+      : `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>Music</h2></div><p class="empty">Nothing playing.</p>`;
+    if (t) { $("#jxAt").textContent = fmt(audio.currentTime); $("#jxDur").textContent = fmt(audio.duration); }
     sh.hidden = false;
     sh.dataset.jxNow = "1";
   }
 
+  Tape.on("jx", () => { if ($("#sheet").dataset.jxNow) openNow(); });
   /* ---------------- playing ---------------- */
   function playList(list, start = 0, shuffle = J.shuffle) {
     list = list.filter(playable);
@@ -200,7 +200,7 @@ const Jukebox = (() => {
   function changed() {
     keep();
     note();
-    const w = $("#jxWindow"); if (w) w.innerHTML = windowHtml();
+    paintNow();
     paintBar();
     if (!$("#sheet").hidden && $("#sheet").dataset.jxNow) openNow();
   }
@@ -229,7 +229,7 @@ const Jukebox = (() => {
     if (!b) { b = document.createElement("div"); b.id = "jxBar"; b.className = "jx-bar"; document.body.append(b); }
     document.body.classList.add("has-jx");
     b.innerHTML = `<button class="jx-puck ${audio.paused ? "" : "spin"}" data-jx-puck aria-label="Music controls">${t.has_cover ? cover(t, false) : `<span class="jx-vinyl"></span>`}</button><small class="jx-rtitle">${esc(t.title)}</small>
-      <button class="jx-b jx-replay" data-jx="replay" aria-label="Play this song again">↺</button><button class="jx-barinfo" data-jx-open>${t.has_cover ? cover(t, false) : `<span class="jx-vinyl"></span>`}<span><b>${esc(t.title)}</b><small>${esc(t.album_artist || (t.authors || [])[0] || "")}</small></span></button>
+      <button class="jx-b jx-replay" data-jx="replay" aria-label="Play this song again">↺</button><button class="jx-barinfo" data-jx-open><i class="jx-cass${audio.paused ? "" : " spin"}" style="--c:${colorFor(t)}"><u></u><u></u></i><span><b>${esc(t.title)}</b><small>${esc(t.album_artist || (t.authors || [])[0] || "")}</small></span></button>
       <button class="jx-b" data-jx="prev" aria-label="Previous">⏮</button><button class="jx-b jx-play" data-jx="toggle" aria-label="Play or pause">${audio.paused ? "▶" : "❚❚"}</button><button class="jx-b" data-jx="next" aria-label="Next">⏭</button><button class="jx-b jx-stop" data-jx="stop" aria-label="Stop">■</button><i class="jx-barfill" id="jxFill"></i>`;
     placeBar(!was);
   }
@@ -260,22 +260,26 @@ const Jukebox = (() => {
 
   document.addEventListener("click", (e) => {
     const t = e.target;
-    const go = t.closest("[data-jx-playalbum]");
-    if (go) { e.stopPropagation(); const a = albumsNow[Number(go.dataset.jxPlayalbum)]; if (a) playList(a.tracks, 0, J.shuffle); return; }
-    // (an album strip: the open album's sheet carries data-jx-album too)
-    const al = t.closest(".jx-strip[data-jx-album]"); if (al) { const a = albumsNow[Number(al.dataset.jxAlbum)]; if (a) openAlbum(a); return; }
+    const save = () => { store("music-page.json", { tab: M.tab, here: M.here }); S.limit = 60; render(); };
+    const tb = t.closest("[data-jx-tab]"); if (tb) { M.tab = tb.dataset.jxTab; return save(); }
+    const hr = t.closest("[data-jx-here]"); if (hr) { M.here = !!hr.dataset.jxHere; return save(); }
+    const sp = t.closest("[data-jx-spine]"); if (sp) { const a = albumsNow[+sp.dataset.jxSpine]; if (!a) return; M.open = M.open === a.key ? "" : a.key; M.more = false; render(); return hold(`[data-jx-spine][aria-expanded=true]`); }
+    const ar = t.closest("[data-jx-artist]"); if (ar) { M.artist = M.artist === ar.dataset.jxArtist ? "" : ar.dataset.jxArtist; M.open = ""; render(); return hold(`[data-jx-artist][aria-expanded=true]`); }
+    if (t.closest("[data-jx-more]")) { M.more = !M.more; return render(); }
+    const g1 = t.closest("[data-jx-one]"); if (g1) { getFile(S.items[g1.dataset.jxOne]); return setTimeout(render, 500); }
+    const s1 = t.closest("[data-jx-s]"); if (s1) { const x = songsNow[+s1.dataset.jxS]; if (!playable(x)) return toast(getting(x) ? "Still coming from the computer…" : "Not on the phone yet: the arrow gets it from the computer."); const l = songsNow.filter(playable); return playList(l, l.indexOf(x), false); }
     if (t.closest("[data-jx-all]")) { const all = albums(Object.values(S.items)).flatMap((a) => a.tracks); return playList(all, -1, true); }
     if (t.closest("[data-jx-open]")) return openNow();
-    const a = openAlbum.a;
+    const box = t.closest("[data-jx-in]"), a = box ? albumsNow[+box.dataset.jxIn] : openAlbum.a, again = () => (box ? render() : openAlbum(a));
     const aa = t.closest("[data-jx-a]");
-    if (aa && a && aa.dataset.jxA === "get") { a.tracks.filter((x) => !onPhone(x) && !getting(x) && x.has_file).forEach((x) => getFile(x, true)); toast("Getting the songs from your computer…"); return setTimeout(() => openAlbum(a), 600); }
+    if (aa && a && aa.dataset.jxA === "get") { a.tracks.filter((x) => !onPhone(x) && !getting(x) && x.has_file).forEach((x) => getFile(x, true)); toast("Getting the songs from your computer…"); return setTimeout(again, 600); }
     if (aa && a && aa.dataset.jxA === "pc") return Remote.songs(a.tracks.map((x) => x.id));
     if (aa && a) { const k = aa.dataset.jxA; return k === "play" ? playList(a.tracks, 0, false) : k === "shuffle" ? playList(a.tracks, -1, true) : enqueue(a.tracks, k === "next"); }
-    const tg = t.closest("[data-jx-tget]"); if (tg && a) { getFile(a.tracks[Number(tg.dataset.jxTget)]); return setTimeout(() => openAlbum(a), 600); }
+    const tg = t.closest("[data-jx-tget]"); if (tg && a) { getFile(a.tracks[Number(tg.dataset.jxTget)]); return setTimeout(again, 600); }
     const tr = t.closest("[data-jx-t]");
-    if (tr && a) { const x = a.tracks[Number(tr.dataset.jxT)]; if (!playable(x)) return toast(getting(x) ? "Still coming from the computer…" : "Not on the phone yet: ⬇ gets it from the computer."); return playList(a.tracks, a.tracks.filter(playable).indexOf(x), false); }
+    if (tr && a) { const x = a.tracks[Number(tr.dataset.jxT)]; if (!playable(x)) return toast(getting(x) ? "Still coming from the computer…" : "Not on the phone yet: the arrow gets it from the computer."); return playList(a.tracks, a.tracks.filter(playable).indexOf(x), false); }
     const tq = t.closest("[data-jx-tq]"); if (tq && a) return enqueue([a.tracks[Number(tq.dataset.jxTq)]], false);
-    const j = t.closest("[data-jx-jump]"); if (j) { J.pos = Number(j.dataset.jxJump); return loadTrack(true); }
+    const j = t.closest("[data-jx-jump]"); if (j) { Tape.shut("jx"); J.pos = Number(j.dataset.jxJump); return loadTrack(true); }
     const up = t.closest("[data-jx-up]");
     if (up) { const n = Number(up.dataset.jxUp); if (n > J.pos + 1) { [J.order[n - 1], J.order[n]] = [J.order[n], J.order[n - 1]]; changed(); } return; }
     const dl = t.closest("[data-jx-del]"); if (dl) { J.order.splice(Number(dl.dataset.jxDel), 1); return changed(); }
@@ -296,10 +300,12 @@ const Jukebox = (() => {
   });
   document.addEventListener("input", (e) => { if (e.target.id === "jxSeek") { audio.currentTime = Number(e.target.value); $("#jxAt").textContent = fmt(audio.currentTime); } });
   // the sheet closing: it's no longer the jukebox window or an album
-  new MutationObserver(() => { const sh = $("#sheet"); if (sh && sh.hidden) { delete sh.dataset.jxNow; delete sh.dataset.jxAlbum; } })
+  new MutationObserver(() => { const sh = $("#sheet"); if (sh && sh.hidden) { Tape.shut("jx"); delete sh.dataset.jxNow; delete sh.dataset.jxAlbum; } })
     .observe(document.getElementById("sheet") || document.body, { attributes: true, attributeFilter: ["hidden"] });
   setTimeout(paintBar, 500);           // (what was playing when the app closed: ready to carry on)
 
+  // (something opened further up can push what you tapped off the screen: bring it back)
+  function hold(q) { const el = document.querySelector(q); if (el) { const y = el.getBoundingClientRect().top; if (y < 60 || y > innerHeight * 0.55) $("#view").scrollTop += y - 90; } }
   /* a song opened from anywhere else (its details, search): plays its album from that song */
   function playItem(it) {
     const a = albums(Object.values(S.items)).find((x) => x.key === albumKey(it));
@@ -307,5 +313,5 @@ const Jukebox = (() => {
     playList(list, Math.max(0, list.indexOf(it)), false);
   }
   function pauseForVideo() { if (!audio.paused) audio.pause(); }
-  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html, playItem, openNow, note, pauseForVideo, paintDl, command: self.command };
+  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html: (g) => { const h = html(g); drew = ""; setTimeout(paintNow, 0); return h; }, playItem, openNow, note, pauseForVideo, paintDl, command: self.command };
 })();

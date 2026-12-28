@@ -20,7 +20,7 @@ const Online = (() => {
     ["physics", "Physics", [PX("physics"), SD("matter_energy"), J.prl, J.nphys, J.quanta]], ["space", "Space", [PX("space"), SD("space_time"), J.apjl, J.natastron]],
     ["life", "Life & biology", [PX("biology"), SD("plants_animals"), J.cell, J.elife, J.plosbio]],
     ["health", "Health & medicine", ["https://medicalxpress.com/rss-feed/", SD("health_medicine"), J.nejm, J.lancet, J.jama, J.natmed, J.plosmed]],
-    ["earth", "Earth & climate", [PX("earth"), SD("earth_climate"), J.nclimate, J.sciadv]], ["chem", "Chemistry & materials", [PX("chemistry"), PX("nanotech"), J.nchem]],
+    ["earth", "Earth & climate", [PX("earth"), SD("earth_climate"), J.nclimate, J.sciadv]], ["chem", "Chemistry & materials", [PX("chemistry"), PX("nanotech"), SD("matter_energy/chemistry"), J.nchem]],
     ["tech", "Technology & computing", [PX("technology"), SD("computers_math"), J.natmi, J.science]],
   ];
   // (a journal's name for its stories: their links only say the publisher)

@@ -75,7 +75,7 @@
     read();
     const me = typeof Prof !== "undefined" && Prof.me ? Prof.me() : null;
     if (full) {
-      box.querySelector(".ka-card").innerHTML = `<div class="qp-head"><span class="qp-face">${esc(me ? me.face : "☺")}</span><span><b>${esc(me ? me.name : "Quick settings")}</b><small>${esc(new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</small></span><button class="qp-close" data-qp-close type="button" aria-label="Close">✕</button></div>
+      box.querySelector(".ka-card").innerHTML = `<div class="qp-head"><span class="qp-face">${esc(me ? me.face : "☺")}</span><span><b>${esc(me ? me.name : "Quick settings")}</b><small>${esc(new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</small></span><button class="qp-gear" data-qp-set type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/><circle cx="12" cy="12" r="6.4"/></svg></button><button class="qp-close" data-qp-close type="button" aria-label="Close">✕</button></div>
         <div id="qpTiles">${tiles()}</div><div id="qpSliders">${sliders()}</div>
         <h4 class="qp-h">Notifications</h4><div id="qpNotifs">${notifsHtml()}</div>`;
     } else {
@@ -102,6 +102,7 @@
     if (t.closest?.("#profChip")) { e.stopImmediatePropagation(); e.preventDefault(); return openPanel(); }
     if (!box || !box.contains(t)) return;
     if (t.closest("[data-remote]")) { close(); return Remote.open(); }
+    if (t.closest("[data-qp-set]")) { close(); return setTab("settings"); }
     if (t === box || t.closest("[data-qp-close]")) return close();
     if (t.closest("[data-qp-saver],[data-qp-dex]")) {
       if (held) { held = false; return; }

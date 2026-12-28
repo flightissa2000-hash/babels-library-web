@@ -62,9 +62,9 @@ window.Find = (() => {
       ${l.sort((a, b) => pos(a) - pos(b) || a.created_at - b.created_at).map((a) => annRow(a, ws)).join("")}
       <div class="btns"><button class="btn sm" data-fd-copybook="${id}">⧉ Copy them all</button><button class="btn sm" data-item="${id}">About the book</button></div></details>`).join("");
   }
-  const jotText = (j) => [j.name, j.body, ...(j.parts || []).flatMap((p) => [p.n, p.t])].filter(Boolean).join(" ");
+  const jotText = (j) => [j.name, j.body, ...(j.parts || []).flatMap((p) => [p.n, p.t])].filter(Boolean).join(" ").replace(/(^|\n)\s*[-*] \[[ xX]\]/g, " ·");
   const jots = (ws) => (ws.length ? Jots.list().filter((j) => has(ws, jotText(j))).sort((a, b) => !!b.keep - !!a.keep || b.created_at - a.created_at) : []);
-  const jotRow = (j, ws) => `<button class="fd-r" data-fd-jot="${esc(j.id)}"><span class="fd-ic">${j.keep ? "📌" : j.todo ? "☑" : "🗒"}</span><span>${j.keep ? `<b>${mark(j.name, ws)}</b>` : ""}<i>${mark(cut(j.keep ? jotText({ ...j, name: "" }) : j.body, ws), ws)}</i><small>${esc(new Date(j.created_at * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</small></span></button>`;
+  const jotRow = (j, ws) => `<button class="fd-r" data-fd-jot="${esc(j.id)}"><span class="fd-ic">${j.keep ? "📌" : j.todo ? "☑" : "🗒"}</span><span>${j.keep ? `<b>${mark(j.name, ws)}</b>` : ""}<i>${mark(cut(jotText({ ...j, name: "" }), ws), ws)}</i><small>${esc(new Date(j.created_at * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</small></span></button>`;
   function journal(ws) {
     if (!ws.length || !Prof.isMain()) return [];
     const by = {}; for (const e of Object.values(S.journal)) (by[e.log_id] ||= []).push(e);
@@ -90,6 +90,7 @@ window.Find = (() => {
     }
     if (!ws.length && F.cat === "all") return `<div class="fd-start"><button data-fd-cat="ann"><i>🖍</i><b>All my highlights</b><small>${notes([]).length} so far, book by book</small></button>
       ${window.Remote && S.conn.token ? `<button data-remote><i>🖥</i><b>On the computer</b><small>See what's playing, pause it, turn it up</small></button>` : ""}
+      ${window.Projects && S.conn.token && +Prof.cur === 1 ? `<button data-projects><i>🧭</i><b>Projects</b><small>What's next in the Workstation; tick off steps, add photos</small></button>` : ""}
       <button data-fd-phone><i>📁</i><b>${WEB ? "On this device" : "On this phone"}</b><small>${Object.keys(S.files).length ? fmtSize(Object.values(S.files).reduce((a, b) => a + b, 0)) : "Nothing yet"} · clear out what you've finished</small></button></div>`;
     const none = out.length ? "" : `<p class="empty">${ws.length ? "Nothing of yours matches." : F.cat === "ann" ? "No highlights yet. Hold on a word while you read, and pick a colour." : "Type something to look for."}</p>`;
     return out.join("") + none + (ws.length && ["all", "lib"].includes(F.cat) ? `<button class="btn fd-ct" data-fd-ct>Look for “${esc(F.q.trim().slice(0, 40))}” in the catalogue</button>` : "");

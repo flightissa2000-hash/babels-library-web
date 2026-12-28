@@ -10,14 +10,14 @@ const Journal = (() => {
   const KIND_ICON = { book: "📖", movie: "🎬", show: "📺", game: "🎮", other: "✦" };
   const KIND_ORDER = ["book", "movie", "show", "game", "other"];
   const KIND_PLURAL = { book: "Books", movie: "Films", show: "Shows", game: "Games", other: "Notes" };
-  /* three pages: Now (what you're in the middle of, with one-tap buttons), Log (everything, with the filters) and
-     Jots (small notes and Keepers: jots.js); Read is the articles you finished. */
-  let PAGE = load("jpage.json", "now");
+  /* the pages: Log (what's behind you, as a roll of tickets), Jots (small notes and Keepers: jots.js) and Read (the articles
+     you finished). What you're in the middle of is My list, beside the Library (library.js), which draws its cards here. */
+  let PAGE = load("jpage.json", "log");
   if (PAGE === "write") PAGE = "jots";
-  if (!["now", "log", "jots", "read"].includes(PAGE)) PAGE = "now";
+  if (!["log", "jots", "read"].includes(PAGE)) PAGE = "log";
   const setPage = (p) => { PAGE = p; store("jpage.json", PAGE); };
-  let scoring = null;     // (Now) the card whose score chips are open
-  let confirming = null, confirmT = 0;     // (Now) the card asking "tap again to confirm"
+  let scoring = null;     // (My list) the card whose score chips are open
+  let confirming = null, confirmT = 0;     // (My list) the card asking "tap again to confirm"
   const cid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const today = () => new Date().toISOString().slice(0, 10);
   let openId = null;      // the log row on screen
@@ -47,18 +47,22 @@ const Journal = (() => {
   }
   // after a sync: the computer's ids for rows made here (the open one keeps working)
   function remap(made) {
-    if (openId != null && String(openId).startsWith("c:") && made && made[String(openId).slice(2)] != null) openId = made[String(openId).slice(2)];
+    const real = (id) => (id != null && String(id).startsWith("c:") && made && made[String(id).slice(2)] != null ? made[String(id).slice(2)] : id);
+    openId = real(openId); if (ticket != null) ticket = String(real(ticket));
   }
   const entriesOf = (l) => Object.values(S.journal).filter((j) => String(j.log_id) === String(l.id)).sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
   const statusOf = (l) => l.status || (l.finished ? "finished" : "");
-  const fmtDay = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }); };
   // a library item's log row, made here if it doesn't exist yet
   // (a TV episode: its season's row; the computer does the same with the item id)
-  function forItem(it, write) {
+  function rowOf(it) {
     const k = it.kind === "tv" ? String(it.series || it.title || "").trim().toLowerCase() : null, season = it.kind === "tv" ? it.season ?? 1 : null;
-    let l = (k && S.log.find((x) => x.kind === "show" && showKey(x) === k && x.season === season))
+    return (k && S.log.find((x) => x.kind === "show" && showKey(x) === k && x.season === season))
       || S.log.find((x) => x.item_id === it.id && (!k || x.season == null || x.season === season))
-      || (k && it.season == null && S.log.find((x) => x.kind === "show" && showKey(x) === k && x.season == null));
+      || (k && it.season == null && S.log.find((x) => x.kind === "show" && showKey(x) === k && x.season == null)) || null;
+  }
+  function forItem(it, write) {
+    const season = it.kind === "tv" ? it.season ?? 1 : null;
+    let l = rowOf(it);
     if (!l) {
       const c = cid();
       l = { id: "c:" + c, item_id: it.id, title: it.kind === "tv" ? it.series || it.title : it.title, kind: it.kind === "movie" ? "movie" : it.kind === "tv" ? "show" : "book", season, status: "", score: null, finished: null, entries: 0, shown: write ? 1 : 0 };
@@ -95,48 +99,47 @@ const Journal = (() => {
       ${sc != null ? `<span class="jx jx-holes">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<i class="${n <= sc ? "on" : ""}"></i>`).join("")}</span>` : ""}
       <span class="jx jx-admit">${esc({ movie: "Admit one", show: "Admit one · series", game: "1 token", book: "Library slip", other: "Note" }[l.kind] || "Slip")} · No. ${xNo(l.title)}</span>`;
   }
-  const seg = () => `<div class="seg j-books j-pages">${[["now", "◐ Now"], ["log", "📔 Log"], ["jots", "🗒 Jots"], ["read", "📰 Read"]].map(([k, n]) => `<button data-jpage="${k}" class="${PAGE === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const seg = () => `<div class="seg j-books j-pages">${[["log", "📔 Log"], ["jots", "🗒 Jots"], ["read", "📰 Read"]].map(([k, n]) => `<button data-jpage="${k}" class="${PAGE === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
 
-  /* Now: what you're reading, watching or playing, and what's up next, as big cards with the buttons you use most */
-  function nowCard(l) {
-    const it = l.item_id && S.items[l.item_id], st = statusOf(l), ents = entriesOf(l), last = ents[ents.length - 1];
-    const p = it ? pct(it) : 0, id = esc(l.id);
-    const kindName = { book: "Book", movie: "Film", show: "TV show", game: "Game", other: "Note" }[l.kind] || "";
-    // the first button says where it stands (Reading, Watching, Up next); tap it and it asks, tap again to confirm
-    const asking = confirming === String(l.id);
-    const stateBtn = st === "next"
-      ? `<button class="btn sm jn-state ${asking ? "ask" : ""}" data-jq="state" data-jid="${id}">${asking ? "▶ Start it? Tap to confirm" : "⏳ Up next"}</button>`
-      : `<button class="btn sm jn-state ${asking ? "ask" : ""}" data-jq="state" data-jid="${id}">${asking ? "✓ Finished? Tap to confirm" : `● ${esc(stName("reading", l.kind))}`}</button>`;
-    const acts = st === "next"
-      ? `${stateBtn}<button class="btn sm" data-jq="drop-next" data-jid="${id}">Not now</button>`
-      : `${stateBtn}${SCORED(l.kind) ? `<button class="btn sm" data-jq="score" data-jid="${id}">★ ${l.score != null ? +l.score : "Score"}</button>` : ""}<button class="btn sm" data-jq="hold" data-jid="${id}">⏸ On hold</button>`;
-    const lbl = kindName + (seasonName(l) ? ` · ${seasonName(l)}` : "") + (st === "reading" ? ` · ${stName("reading", l.kind)}` : st === "next" ? " · Up next" : "");
-    return `<div class="jn-card jn-${st} k-${l.kind}" style="--c:${colorFor(l)}">${extras(l)}<button class="jn-cov" data-log="${id}">${logCover(l, it)}</button>
-      <div class="jn-t"><small class="jn-k">${esc(lbl)}</small>
-        <button class="jn-title" data-log="${id}">${esc(l.title)}</button>
-        ${p > 1 && p < 100 ? `<span class="jn-p"><i style="width:${p}%"></i></span><small class="jn-pp">${p}%</small>` : ""}
-        ${last ? `<span class="jn-q">“${esc(last.body.slice(0, 90))}${last.body.length > 90 ? "…" : ""}”</span>` : ""}
-        <div class="jn-acts">${acts}<button class="btn sm" data-log="${id}" aria-label="Write about it">✎</button></div>
-        ${scoring === String(l.id) ? `<div class="jn-score">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-jscore="${n}" data-jid="${id}" class="${+l.score === n ? "on" : ""}">${n}</button>`).join("")}${l.score != null ? `<button data-jscore="" data-jid="${id}">✕</button>` : ""}</div>` : ""}</div></div>`;
+  /* a card on My list (it was the Now page's): Play, where it stands (tap, then tap again to finish it), its score, and ⋯ */
+  const stub = (kind, title, inner) => `<div class="jn-card k-${kind}"><span class="jx jx-admit">${esc({ movie: "Admit one", show: "Admit one · series", book: "Library slip" }[kind] || "Slip")} · No. ${xNo(title)}</span>${inner}</div>`;
+  function itemFor(l) {                 // what its Play button plays: for a season, the episode you're up to
+    const it = l.item_id && S.items[l.item_id];
+    if (l.kind !== "show") return it || null;
+    const one = it && (l.season == null || (it.season ?? 1) === l.season) ? it : Object.values(S.items).find((x) => x.kind === "tv" && !isCopy(x) && String(x.series || "").trim().toLowerCase() === showKey(l) && (l.season == null || (x.season ?? 1) === l.season));
+    if (!one) return null;
+    const eps = Pages.seasonOf(one); return Pages.nextOf(eps) || eps[0] || one;
   }
-  function renderNow(v) {
-    const mine = S.log.filter(inJournal);
-    const by = (k) => mine.filter((l) => statusOf(l) === k).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
-    const now = by("reading"), next = by("next");
-    const kinds = new Set(now.map((l) => l.kind));
-    const tk = S.jstyle === "tickets";
-    const head = tk ? "Now showing" : kinds.size === 1 ? `${stName("reading", [...kinds][0])} now` : "In progress";
-    const nextHead = tk ? "Coming soon" : "Up next";
-
-    const year = new Date().getFullYear(), done = mine.filter((l) => String(l.finished || "").startsWith(year)).length;
-    v.innerHTML = `<div class="jv jn">${seg()}
-      ${tk ? `<div class="tk-marquee"><i class="tk-bulbs"></i><b>Babel's Picture House</b><span><em>${now.length}</em> now showing <s>·</s> <em>${next.length}</em> coming soon <s>·</s> <em>${done}</em> seen in ${year}</span><i class="tk-bulbs"></i></div>`
-        : `<div class="jn-sum"><span><b>${now.length}</b> in progress</span><span><b>${next.length}</b> up next</span><span><b>${done}</b> finished in ${year}</span></div>`}
-      <h3 class="j-month">${esc(head)}</h3>
-      ${now.length ? now.map(nowCard).join("") : `<p class="empty">Nothing in progress. Open something in the Library, or ＋ Add below.</p>`}
-      ${next.length ? `<h3 class="j-month">${nextHead}</h3>${next.map(nowCard).join("")}` : ""}
-      <button class="btn jn-add" id="jNew">＋ Add something to the journal</button>
-      <p class="hint jn-tip">Everything else (finished, on hold, dropped) and the filters are on the Log page.</p></div>`;
+  function listCard(l, tab, i) {
+    const it = itemFor(l), st = statusOf(l), ents = entriesOf(l), last = ents[ents.length - 1], id = esc(l.id), p = it ? pct(it) : 0, tv = it && it.kind === "tv";
+    const kindName = { book: "Book", movie: "Film", show: "TV show", game: "Game", other: "Note" }[l.kind] || "";
+    const go = !it ? `data-log="${id}"` : tv ? `data-pg-show="${it.id}"` : `data-item="${it.id}"`, ep = tv && it.episode != null ? `Episode ${it.episode}` : "";
+    const play = !it || !it.has_file && !hereAny(it) ? "" : hereAny(it) ? `<button class="btn sm primary" data-open="${it.id}">▶ ${ep || verb(it)}</button>` : canStream(it) ? `<button class="btn sm primary" data-stream="${it.id}">▶ ${ep || verb(it)}</button>`
+      : S.downloads[it.id] || Later.q()[it.id] ? `<span class="jn-pp">On its way</span>` : `<button class="btn sm primary" data-get="${it.id}">⬇ ${ep || "Get it"}</button>`;
+    const asking = confirming === String(l.id), ask = tab === "next" ? "▶ Start it? Tap to confirm" : "✓ Finished? Tap to confirm";
+    const state = tab === "hold" ? `<button class="btn sm" data-jq="start" data-jid="${id}">Pick it up again</button>`
+      : `<button class="btn sm jn-state ${asking ? "ask" : ""}" data-jq="state" data-jid="${id}">${asking ? ask : tab === "next" ? "⏳ Up next" : `● ${esc(stName("reading", l.kind))}`}</button>`;
+    return `<div class="jn-card jn-${st} k-${l.kind}" style="--c:${colorFor(l)}">${extras(l)}<button class="jn-cov" ${go}>${logCover(l, it)}</button>
+      <div class="jn-t"><small class="jn-k">${esc([kindName, seasonName(l), tab === "next" && i === 0 ? "First in line" : ""].filter(Boolean).join(" · "))}</small>
+        <button class="jn-title" ${go}>${esc(l.title)}</button>
+        ${p > 1 && p < 100 ? `<span class="jn-p"><i style="width:${p}%"></i></span><small class="jn-pp">${ep ? ep + ", " : ""}${p}%</small>` : ""}
+        ${last ? `<span class="jn-q">“${esc(last.body.slice(0, 90))}${last.body.length > 90 ? "…" : ""}”</span>` : ""}
+        <div class="jn-acts">${play}${state}${tab === "next" && i > 0 ? `<button class="btn sm" data-jq="top" data-jid="${id}" aria-label="Move to the top">↑ First</button>` : ""}${tab === "now" && SCORED(l.kind) ? `<button class="btn sm" data-jq="score" data-jid="${id}">★ ${l.score != null ? +l.score : "Score"}</button>` : ""}<button class="btn sm" data-jq="more" data-jid="${id}" aria-label="More for ${esc(l.title)}">⋯</button></div>
+        ${scoring === String(l.id) ? `<div class="jn-score">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-jscore="${n}" data-jid="${id}" class="${+l.score === n ? "on" : ""}">${n}</button>`).join("")}${l.score != null ? `<button data-jscore="" data-jid="${id}" aria-label="Take the score off">✕</button>` : ""}</div>` : ""}</div></div>`;
+  }
+  /* put a row on another of My list's pages (or off it), with Undo */
+  function move(l, k) {
+    const was = { status: l.status || "", finished: l.finished || null };
+    setFields(l, { status: k, ...(k === "finished" ? { finished: l.finished || today() } : was.finished ? { finished: null } : {}) });
+    toast(`${l.title}: ${{ reading: "on Now", next: "up next", hold: "on hold", finished: "finished", "": "off your list" }[k]}`, () => { const x = logById(l.id) || S.log.find((y) => y.kind === l.kind && y.title === l.title && y.season === l.season); if (x) setFields(x, was); window.render(); });
+    window.render();
+  }
+  function more(l) {
+    const st = statusOf(l), id = l.id;
+    const w = handyCard("im", `<h3>${esc(l.title)}${seasonName(l) ? `, ${esc(seasonName(l).toLowerCase())}` : ""}</h3><div class="im-list">
+      ${[["reading", "Move to Now"], ["next", "Move to Up next"], ["hold", "Put it on hold"], ["finished", "✓ Finished"]].filter(([k]) => k !== st).map(([k, n]) => `<button class="btn" data-m="${k}">${n}</button>`).join("")}
+      <button class="btn" data-m="write">✎ Write about it</button><button class="btn" data-m="">Take it off the list</button><button class="btn" data-x>Close</button></div>`);
+    w.addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; w.close(); const x = logById(id); if (!x) return; if (b.dataset.m === "write") return open(x.id); move(x, b.dataset.m); });
   }
 
   /* Read: every Broadcast Desk story you marked ✓ Finished, as its title and the link to the original (the
@@ -162,37 +165,62 @@ const Journal = (() => {
   }
 
   function render(v) {
-    if (PAGE === "now") return renderNow(v);
     if (PAGE === "read") return renderRead(v);
     if (PAGE === "jots") { Jots.render(v, seg()); return corner(); }
-    const words = S.jq.toLowerCase().split(/\s+/).filter(Boolean);
+    renderLog(v);
+  }
+  /* ---------------- Log: a roll of ticket stubs, by month. What you're in the middle of (and Up next) is on My list, so it's
+     only here when you search or ask for it. A tap opens a ticket where it is: what you wrote, and its score. */
+  let ticket = null, filt = false, finding = false;
+  let order = "", only = null;          // by score: "" (newest first) | "high" | "low"; only: just the 8s (8 and 8.5), or null
+  const ORDERS = [["", "Newest first"], ["high", "Highest score"], ["low", "Lowest score"]];
+  const scoreOf = (l) => (SCORED(l.kind) && l.score != null && l.score !== "" ? +l.score : null);
+  const scorable = () => S.jkind === "all" || SCORED(S.jkind);
+  const FULL = { book: "Book", movie: "Film", show: "TV show", game: "Game", other: "Note" };
+  const now2 = (l) => !l.finished && (statusOf(l) === "reading" || statusOf(l) === "next");
+  function logRows() {
+    const words = S.jq.toLowerCase().split(/\s+/).filter(Boolean), seen = new Set();
+    if (!scorable()) { order = ""; only = null; }
+    const rows = S.log.filter((l) => inJournal(l) && (S.jkind === "all" || l.kind === S.jkind) && (S.jstatus !== "all" ? statusOf(l) === S.jstatus : words.length || !now2(l))
+        && words.every((w) => String(l.title).toLowerCase().includes(w))
+        && (!(order || only != null) || (scoreOf(l) != null && (only == null || Math.floor(scoreOf(l)) === only))))
+      .sort((a, b) => key(b).localeCompare(key(a)) || (b.updated_at || 0) - (a.updated_at || 0))
+      // a show's seasons: one ticket (the most recent of those asked for)
+      .filter((l) => { if (l.kind !== "show") return true; const k = showKey(l); if (seen.has(k)) return false; seen.add(k); return true; });
+    return order ? rows.sort((a, b) => (order === "high" ? scoreOf(b) - scoreOf(a) : scoreOf(a) - scoreOf(b))) : rows;     // (the same score: newest first)
+  }
+  function groupOf(l) {
+    if (order) return `${scoreOf(l)} out of 10`;
+    if (!l.finished) return statusOf(l) ? stName(statusOf(l), S.jkind === "all" ? undefined : l.kind) : "No date";
+    const d = new Date(l.finished + "T12:00:00");
+    return isNaN(d) ? "No date" : d.toLocaleDateString([], { month: "long", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  }
+  function renderLog(v) {
     const kinds = KIND_ORDER.filter((k) => S.log.some((l) => inJournal(l) && l.kind === k));
     if (S.jkind !== "all" && !kinds.includes(S.jkind)) S.jkind = "all";
-    const rows = S.log.filter((l) => inJournal(l) && (S.jkind === "all" || l.kind === S.jkind) && (S.jstatus === "all" || statusOf(l) === S.jstatus) && words.every((w) => String(l.title).toLowerCase().includes(w)))
-      // reading now first, then the most recently finished, then the rest
-      .sort((a, b) => key(b).localeCompare(key(a)) || (b.updated_at || 0) - (a.updated_at || 0));
-    const year = new Date().getFullYear();
-    const done = S.log.filter((l) => inJournal(l) && String(l.finished || "").startsWith(year));
-    // a show's seasons: one entry (its most recent season stands for it)
-    const seenShow = new Set();
-    const shown = rows.filter((l) => { if (l.kind !== "show") return true; const k = showKey(l); if (seenShow.has(k)) return false; seenShow.add(k); return true; });
-    rows.length = 0; rows.push(...shown);
+    const rows = logRows(), sts = stList(S.jkind === "all" ? undefined : S.jkind), st = sts.find((s) => s[0] === S.jstatus);
+    const asked = S.jq || S.jkind !== "all" || S.jstatus !== "all" || order || only != null;
+    const given = scorable() ? [...new Set(S.log.filter((l) => inJournal(l) && scoreOf(l) != null && (S.jkind === "all" || l.kind === S.jkind)).map((l) => Math.floor(scoreOf(l))))].sort((a, b) => b - a) : [];
     let html = "", cur = "";
     for (const l of rows.slice(0, S.limit)) {
-      const g = l.finished ? new Date(l.finished + "T12:00:00").toLocaleDateString([], { month: "long", year: "numeric" }) : statusOf(l) === "reading" ? (S.jkind === "all" ? "In progress" : `${stName("reading", S.jkind)} now`) : "No date";
-      if (g !== cur) { html += `${cur ? "</div>" : ""}<h3 class="j-month">${esc(g)}</h3><div class="list">`; cur = g; }
-      html += rowHtml(l);
+      const g = groupOf(l);
+      if (g !== cur) { html += `${cur ? "</div>" : ""}<h3 class="tk-m">${esc(g)}</h3><div class="tk-roll">`; cur = g; }
+      html += ticketHtml(l);
     }
     if (cur) html += "</div>";
-    v.innerHTML = `<div class="jv">${seg()}
-      <div class="panel j-year"><b>${year}</b><span>${done.filter((l) => l.kind === "book").length} books · ${done.filter((l) => l.kind === "movie").length} films · ${done.filter((l) => l.kind === "show").length} shows finished</span></div>
-      ${kinds.length > 1 ? `<div class="chips j-kinds">${[["all", "All types"], ...kinds.map((k) => [k, `${KIND_ICON[k]} ${KIND_PLURAL[k]}`])].map(([k, n]) => `<button data-jkind="${k}" class="${S.jkind === k ? "on" : ""}">${n}</button>`).join("")}</div>` : ""}
-      <div class="chips">${[["all", "All"], ...stList(S.jkind === "all" ? undefined : S.jkind)].map(([k, n]) => `<button data-jstatus="${k}" class="${S.jstatus === k ? "on" : ""}">${n}</button>`).join("")}</div>
-      <div class="searchrow j-tools"><input id="jq" type="search" placeholder="Search your journal" value="${esc(S.jq)}">
-        <button class="btn" id="jNew">＋ New</button></div>
-      <div id="jList">${html || `<p class="empty">${S.jq || S.jkind !== "all" || S.jstatus !== "all" ? "Nothing matches." : "Your journal is empty. Books and films you review on the computer show up here too."}</p>`}
-      ${rows.length > S.limit ? `<button class="btn more" id="more">Show more</button>` : ""}</div></div>`;
+    if (rows.length > S.limit) html += `<button class="btn more" id="more">Show more</button>`;
+    v.innerHTML = `<div class="jv tk">${seg()}
+      <div class="tk-bar"><button class="tk-pick${asked && !S.jq ? " set" : ""}" data-tk-filter aria-expanded="${filt}"><span>${esc([S.jkind === "all" ? (st || order || only != null ? "" : "All types") : KIND_PLURAL[S.jkind], st ? st[1] : "", only != null ? `Scored ${only}` : "", order ? ORDERS.find(([k]) => k === order)[1] : ""].filter(Boolean).join(" · "))}</span><i aria-hidden="true">▾</i></button>
+        <button class="tk-rnd${finding || S.jq ? " on" : ""}" data-tk-find aria-label="Search the log" aria-pressed="${!!(finding || S.jq)}">${GLASS}</button>
+        <button class="tk-rnd add" id="jNew" aria-label="Add to the journal">＋</button></div>
+      ${filt ? `<div class="tk-filt"><div>${[["all", "All types"], ...kinds.map((k) => [k, KIND_PLURAL[k]])].map(([k, n]) => `<button data-jkind="${k}" aria-pressed="${S.jkind === k}" class="${S.jkind === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div>${sts.map(([k, n]) => `<button data-jstatus="${k}" aria-pressed="${S.jstatus === k}" class="${S.jstatus === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        ${given.length ? `<div>${ORDERS.map(([k, n]) => `<button data-jorder="${k}" aria-pressed="${order === k}" class="${order === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="tk-sc" role="group" aria-label="Only this score">${given.map((n) => `<button data-jonly="${n}" aria-pressed="${only === n}" class="${only === n ? "on" : ""}" aria-label="Scored ${n}">${n}</button>`).join("")}</div>` : ""}</div>` : ""}
+      ${finding || S.jq ? `<input id="jq" class="tk-q" type="search" placeholder="Find a title" aria-label="Find a title" value="${esc(S.jq)}">` : ""}
+      <div id="jList">${html || `<p class="empty">${asked ? "Nothing matches." : "Nothing finished yet. What you're in the middle of is on My list, beside the Library."}</p>`}</div></div>`;
   }
+  const GLASS = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>`;
   /* the corner 🎙 sits just above the tab bar (when it's along the bottom) */
   function corner() {
     const tb = document.querySelector(".tabs"), r = tb && tb.getBoundingClientRect();
@@ -269,16 +297,34 @@ const Journal = (() => {
     search(l.title);
   }
 
-  function rowHtml(l) {
-    const it = l.item_id && S.items[l.item_id];
-    const ents = entriesOf(l), n = ents.length || l.entries || 0, st = statusOf(l);
-    const last = ents[ents.length - 1];
-    // the ribbon, the last thing you wrote and the day are always there; each journal style shows what it needs
-    return `<button class="row j-row st-${st || "none"} k-${l.kind}" data-log="${esc(l.id)}" style="--c:${colorFor(l)};--h:${74 + (xNo(l.title) % 22)}%">${extras(l)}${logCover(l, it)}
-      <span class="t"><b>${esc(l.title)}</b><small>${[(() => { const ss = seasonsOf(l); return ss.length > 1 ? `${ss.length} seasons` : seasonName(l); })(), st && st !== "finished" ? stName(st, l.kind) : "", l.finished ? fmtDay(l.finished) : "", n ? `${n} ${n === 1 ? "entry" : "entries"}` : ""].filter(Boolean).map(esc).join(" · ")}</small>
-        ${last ? `<span class="j-quote">${esc(last.body.slice(0, 140))}${last.body.length > 140 ? "…" : ""}</span>` : ""}</span>
-      <em class="j-rib">${esc(stName(st, l.kind) || "In journal")}</em>
-      ${SCORED(l.kind) && l.score != null ? `<span class="badge j-score">${+l.score}</span>` : ""}</button>`;
+  function ticketHtml(l) {
+    const it = l.item_id && S.items[l.item_id], id = esc(l.id), on = ticket === String(l.id), st = statusOf(l), more = seasonsOf(l).length - 1;
+    const day = l.finished ? new Date(l.finished + "T12:00:00") : null, sc = SCORED(l.kind) && l.score != null ? +l.score : null;
+    const line = [FULL[l.kind], seasonName(l), day && !isNaN(day) ? day.toLocaleDateString([], { day: "numeric", month: "short" }) : "", st && st !== "finished" ? stName(st, l.kind) : "", more > 0 ? `+${more} ${more === 1 ? "season" : "seasons"}` : ""].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(" · ");
+    let body = "";
+    if (on) {
+      const ents = entriesOf(l), last = ents[ents.length - 1];
+      body = `<div class="tk-in"><p class="${last ? "" : "none"}">${esc(last ? last.body : "Nothing written yet.")}</p>
+        <div class="tk-acts"><button class="go" data-tk-write="${id}">Write</button><button data-log="${id}">Details</button>
+          ${!SCORED(l.kind) ? "" : sc == null ? `<button class="end" data-jq="score" data-jid="${id}" aria-expanded="${scoring === String(l.id)}">Score</button>`
+            : `<span class="end"><button data-tk-step="-0.5" data-jid="${id}" aria-label="Lower the score">−</button><button data-tk-step="0.5" data-jid="${id}" aria-label="Raise the score">+</button></span>`}</div>
+        ${scoring === String(l.id) && sc == null ? `<div class="tk-tens">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-jscore="${n}" data-jid="${id}">${n}</button>`).join("")}</div>` : ""}</div>`;
+    }
+    return `<article class="tkt k-${esc(l.kind)}${on ? " on" : ""}" data-tkt="${id}"><button class="tk-top" data-tk="${id}" aria-expanded="${on}">${logCover(l, it)}
+      <span class="t"><b>${esc(l.title)}</b><small>${esc(line)}</small></span>${sc != null ? `<em>${sc}</em>` : ""}</button>${body}</article>`;
+  }
+  // one ticket drawn again where it is (the page doesn't jump and no other cover loads again)
+  function redraw(id) {
+    const l = id != null && logById(id), a = l && [...document.querySelectorAll("#view .tkt")].find((x) => x.dataset.tkt === String(id));
+    if (a) { const box = document.createElement("div"); box.innerHTML = ticketHtml(l); a.replaceWith(box.firstElementChild); }
+  }
+  // − and +: half a point at a time; several taps are sent as one change
+  function step(l, by) {
+    const s = Math.max(0, Math.min(10, +l.score + by)), last = S.jops[S.jops.length - 1];
+    if (s === +l.score) return;
+    const c = String(l.id).startsWith("c:") ? String(l.id).slice(2) : null;
+    if (last && last.op === "log" && (c ? last.log_cid === c : last.log_id === l.id) && Object.keys(last.fields || {}).join() === "score") S.jops.pop();
+    setFields(l, { score: s });
   }
 
   function open(id) {
@@ -314,6 +360,7 @@ const Journal = (() => {
   /* dictation (dictate.js): what a 🎙 button speaks into */
   function micTarget(mic) {
     const sel = mic.dataset.dictFor;
+    if (sel === "#qText") Jots.compose();          // (the Jots page: a blank note to speak into)
     const ta = sel === "near" ? mic.closest(".j-entry")?.querySelector("textarea") : $(sel);
     if (!ta) return null;
     const box = Dictate.intoBox(ta);
@@ -337,7 +384,7 @@ const Journal = (() => {
   const rows = () => S.log.filter(inJournal).sort((a, b) => (statusOf(b) === "reading") - (statusOf(a) === "reading") || (b.updated_at || 0) - (a.updated_at || 0))
     .map((l) => [l.title + (seasonName(l) ? `, ${seasonName(l).toLowerCase()}` : ""), stName(statusOf(l), l.kind) || "", l]);
   // the launcher's and the widget's "note": the Jots page, ready to type
-  function quick() { setPage("jots"); window.render(); setTimeout(() => $("#qText")?.focus(), 80); }
+  function quick() { setPage("jots"); window.render(); setTimeout(() => Jots.compose(true), 80); }
   function newLog() {
     const sh = $("#sheet");
     sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>New journal entry</h2></div>
@@ -349,11 +396,19 @@ const Journal = (() => {
     sh.hidden = false;
   }
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     const t = e.target;
     if (Dictate.active && t.closest("#jAdd, [data-jsave], [data-jcancel], [data-close]")) Dictate.end();     // done with that box
-    const js = t.closest("[data-jstatus]"); if (js) { S.jstatus = js.dataset.jstatus; S.limit = 60; return window.render(); }
-    const jk = t.closest("[data-jkind]"); if (jk) { S.jkind = jk.dataset.jkind; S.limit = 60; return window.render(); }
+    const js = t.closest("[data-jstatus]"); if (js) { S.jstatus = S.jstatus === js.dataset.jstatus ? "all" : js.dataset.jstatus; S.limit = 60; filt = false; return window.render(); }
+    const jk = t.closest("[data-jkind]"); if (jk) { S.jkind = jk.dataset.jkind; S.limit = 60; filt = false; return window.render(); }
+    const jo = t.closest("[data-jorder]"); if (jo) { order = jo.dataset.jorder; S.limit = 60; filt = false; return window.render(); }
+    const jn = t.closest("[data-jonly]"); if (jn) { only = only === +jn.dataset.jonly ? null : +jn.dataset.jonly; S.limit = 60; filt = false; return window.render(); }
+    if (t.closest("[data-tk-filter]")) { filt = !filt; return window.render(); }
+    if (t.closest("[data-tk-find]")) { finding = !(finding || S.jq); if (!finding) S.jq = ""; S.limit = 60; window.render(); return finding && $("#jq")?.focus(); }
+    const tk = t.closest("[data-tk]");
+    if (tk) { const was = ticket; ticket = was === tk.dataset.tk ? null : tk.dataset.tk; scoring = null; if (was !== ticket) redraw(was); return redraw(tk.dataset.tk); }
+    const ts = t.closest("[data-tk-step]"); if (ts) { const l = logById(ts.dataset.jid); if (l) { step(l, Number(ts.dataset.tkStep)); redraw(l.id); } return; }
+    const tw = t.closest("[data-tk-write]"); if (tw) { open(tw.dataset.tkWrite); const b = $("#jText"); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); } return; }
     const jr = t.closest("[data-ja-rm]");
     if (jr) {
       const k = jr.dataset.jaRm;
@@ -362,8 +417,8 @@ const Journal = (() => {
       }, (err) => toast(err.message));
       return;
     }
-    const jp = t.closest("[data-jpage]"); if (jp) { setPage(jp.dataset.jpage); scoring = null; S.jq = ""; S.limit = 60; $("#view").scrollTop = 0; return window.render(); }
-    // (Now) the one-tap buttons on a card
+    const jp = t.closest("[data-jpage]"); if (jp) { setPage(jp.dataset.jpage); scoring = ticket = null; filt = finding = false; order = ""; only = null; S.jq = ""; S.limit = 60; $("#view").scrollTop = 0; return window.render(); }
+    // (My list) the one-tap buttons on a card
     const qa = t.closest("[data-jq]");
     if (qa) {
       const l = logById(qa.dataset.jid); if (!l) return;
@@ -371,19 +426,16 @@ const Journal = (() => {
       if (a === "state") {
         if (confirming !== String(l.id)) {       // first tap: ask (it forgets after a few seconds)
           confirming = String(l.id); clearTimeout(confirmT);
-          confirmT = setTimeout(() => { confirming = null; if (S.tab === "journal" && PAGE === "now") window.render(); }, 6000);
+          confirmT = setTimeout(() => { confirming = null; if (S.tab === "library" && Library.now) window.render(); }, 6000);
           return window.render();
         }
         confirming = null; clearTimeout(confirmT);
-        if (statusOf(l) === "next") { setFields(l, { status: "reading" }); toast(`${l.title}: ${stName("reading", l.kind).toLowerCase()}`); }
-        else { setFields(l, { status: "finished", finished: l.finished || today() }); toast(`✓ ${l.title}: finished`); }
-        return window.render();
+        return move(l, statusOf(l) === "next" ? "reading" : "finished");
       }
       confirming = null;
-      if (a === "done") { setFields(l, { status: "finished", finished: l.finished || today() }); toast(`✓ ${l.title}: finished`); }
-      else if (a === "hold") { setFields(l, { status: "hold" }); toast(`${l.title}: on hold`); }
-      else if (a === "start") { setFields(l, { status: "reading" }); toast(`${l.title}: ${stName("reading", l.kind).toLowerCase()}`); }
-      else if (a === "drop-next") { setFields(l, { status: "" }); toast(`${l.title}: off Up next`); }
+      if (a === "start") return move(l, "reading");
+      if (a === "top") { Library.first(l); toast(`${l.title} is first`); }
+      else if (a === "more") return more(l);
       else if (a === "score") { scoring = scoring === String(l.id) ? null : String(l.id); }
       return window.render();
     }
@@ -434,7 +486,7 @@ const Journal = (() => {
       return open(l.id);
     }
     const del = t.closest("[data-jdel]");
-    if (del && confirm("Delete this entry? (On the computer too.)")) {
+    if (del && await askYes("Delete this entry?", "It goes from the computer too.", "Delete")) {
       const id = del.dataset.jdel;
       delete S.journal[id];
       if (String(id).startsWith("c:")) { S.jops = S.jops.filter((o) => o.cid !== id.slice(2)); saveOps(); saveLibrary(true); }
@@ -460,5 +512,5 @@ const Journal = (() => {
 
   // an item's page → "write about it": its row (its season's, for TV), marked as opened to write, then opened
   const write = (it) => open(forItem(it, true).id);
-  return { render, open, page: (p) => { setPage(p); setTab("journal"); }, forItem, write, remap, setStatus, statusOf, STATUS, quick, rows, addEntry, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
+  return { render, listCard, stub, open, page: (p) => { setPage(p); setTab("journal"); }, forItem, rowOf, write, remap, setStatus, statusOf, STATUS, quick, rows, addEntry, setFields, isOpen: () => openId != null && !$("#sheet").hidden, close: () => { openId = null; openKey = null; } };
 })();

@@ -109,6 +109,7 @@ Object.assign(window.Reader, (() => {
       await Promise.race([sync(), new Promise((ok) => setTimeout(ok, 3000))]);
       it = S.items[it.id] || it;
     }
+    if (window.Float) it = await Float.finish(it) || it;        // (it's playing in the small window: carry on from there)
     if (R) close(true);
     const name = fileName(it), url = "/local/" + encodeURIComponent(name), ext = (it.file_type || "").toLowerCase();
     const kind = ext === "pdf" ? "pdf" : ext === "epub" ? "epub" : COMIC.test(ext) ? "comic" : VIDEO.test(ext) ? "video" : AUDIO.test(ext) ? "audio" : "other";
@@ -116,6 +117,7 @@ Object.assign(window.Reader, (() => {
     window.Reader.open = true;
     document.documentElement.classList.add("reading");        // (the music bar shrinks to a little record in the corner)
     if (A) A.keepAwake(true);
+    if (A && A.readBright) A.readBright(S.readBright > 0 ? S.readBright : -1);
     if (window.PageKeys) PageKeys.capture(["pdf", "epub", "comic"].includes(kind));      // (the page-turn buttons: books only)
     change(it.id, { opened_at: now() });
     try {
@@ -144,15 +146,17 @@ Object.assign(window.Reader, (() => {
     saveNow();
     stopListening();
     try { R.cleanup && R.cleanup(); } catch (e) {}
+    if (R.kind === "video" || $("#reader video")) tellTheme();
     R = null;
     window.Reader.open = false;
     document.documentElement.classList.remove("reading");
     if (A) A.keepAwake(false);
+    if (A && A.readBright) A.readBright(-1);          // (the phone's own brightness again)
     if (window.PageKeys) PageKeys.capture(false);
     const el = $("#reader");
     el.hidden = true; el.innerHTML = "";
     if (switching === true) return;
-    if (!$("#sheet").hidden && S.sheetId) openSheet(S.sheetId); else render();   // the item page shows the new position
+    if (Pages.onSeason()) Pages.redraw(); else if (!$("#sheet").hidden && S.sheetId) openSheet(S.sheetId); else render();   // the item page shows the new position
     sync();
   }
 
@@ -711,12 +715,36 @@ Object.assign(window.Reader, (() => {
   }
 
   /* ---------------- EPUB */
+  // Aa: the typeface ("" the theme's, "book" the book's own), line spacing and side margins, over whatever the book says
+  const FACES = [["", "Theme"], ["book", "Book's own"], ["serif", "Serif"], ["sans", "Sans"]];
+  const inset = () => `${S.readGap || 0}px ${S.readMargin || 0}px`;
+  function textCss() {
+    const T = "body, p, div, span, li, td, th, blockquote, em, strong, b, i, dd, dt, a, h1, h2, h3, h4, h5, h6", face = S.readFace || "";
+    const th = S.eink ? "Georgia, serif" : (((window.THEMES || {})[document.documentElement.dataset.theme] || {}).reader || {}).font || "serif";
+    return (face === "book" ? "" : face ? `${T} { font-family: ${face === "sans" ? "system-ui, sans-serif" : "Georgia, 'Noto Serif', serif"} !important }\n` : `body { font-family: ${th} }\n`)
+      + (S.readLine ? `body, p, div, li, blockquote, dd, dt { line-height: ${S.readLine} !important }` : "");
+  }
+  function restyle() {          // (the page you're on stays the page you're on)
+    if (!R || !R.rend) return;
+    const it = R.it;
+    if (R.cfi0 == null) { try { R.cfi0 = R.rend.currentLocation().start.cfi; } catch (e) {} }
+    const box = $(".r-epub"); if (box) box.style.inset = inset();
+    (R.rend.getContents() || []).forEach((c) => { const s = c.document.getElementById("babel-comfort"); if (s) s.textContent = textCss(); });
+    clearTimeout(restyle.t);
+    restyle.t = setTimeout(async () => {
+      if (!R || R.it !== it) return;
+      const at = R.cfi0; R.cfi0 = null; saveState();
+      try { R.rend.resize(); if (at) await R.rend.display(at); } catch (e) {}
+      if (R && R.it === it) drawEpubPins();
+    }, 300);
+  }
+  const brightRow = () => (A && A.readBright ? `<label class="vs-row">☀ Brightness <input type="range" min="2" max="100" step="1" value="${S.readBright > 0 ? Math.round(S.readBright * 100) : 50}" data-vs-bright><button class="btn sm ${S.readBright > 0 ? "" : "on"}" data-vs-brightx>${S.readBright > 0 ? "Use the phone's" : "The phone's"}</button></label>` : "");
   async function epub() {
     const st = shell(R.it, "epub");
     const m = modeOf("epub"), scrolling = m === "scroll";
     const box = document.createElement("div");
     box.className = "r-epub";
-    box.style.inset = `${S.readGap || 0}px 0`;          // (Aa → the gap above and below the text)
+    box.style.inset = inset();          // (Aa → the gap above and below the text)
     st.appendChild(box);
     const th = S.eink ? { bg: "#fff", ink: "#000", font: "Georgia, serif" } : ((window.THEMES || {})[document.documentElement.dataset.theme] || {}).reader || { bg: "#fff", ink: "#222", font: "serif" };   // (e-reader mode: black on white)
     $("#reader").style.background = th.bg;
@@ -732,7 +760,7 @@ Object.assign(window.Reader, (() => {
     const rend = book.renderTo(box, scrolling ? { width: "100%", height: "100%", flow: "scrolled-doc", allowScriptedContent: scripted, ignoreClass: "ink-pin" }
       : { width: "100%", height: "100%", flow: "paginated", spread: m === "double" ? "always" : "none", minSpreadWidth: 0, allowScriptedContent: scripted, ignoreClass: "ink-pin" });
     R.rend = rend;
-    rend.themes.default({ body: { background: th.bg + " !important", color: th.ink + " !important", "font-family": th.font, "line-height": "1.6", padding: "0 6px !important" },
+    rend.themes.default({ body: { background: th.bg + " !important", color: th.ink + " !important", "line-height": "1.6", padding: "0 6px !important" },
       // the book's own colours would fight the theme (dark text on a dark page): the theme's ink wins everywhere
       "p, div, span, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, em, strong, b, i, small, sup, sub, dd, dt": { color: th.ink + " !important", background: "transparent !important" },
       a: { color: th.ink + " !important", "text-decoration-color": "currentColor" }, img: { "max-width": "100% !important" } });
@@ -740,6 +768,7 @@ Object.assign(window.Reader, (() => {
     R.cleanup = () => { try { book.destroy(); } catch (e) {} $("#reader").style.background = ""; };
     rend.hooks.content.register((contents) => {
       const d = contents.document;
+      { const c = d.createElement("style"); c.id = "babel-comfort"; c.textContent = textCss(); d.head.append(c); }
       d.documentElement.style.setProperty("--eq", S.readEq || 1.4);
       { const wide = d.createElement("style"); wide.textContent = ".babel-paper .eq{overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch} .babel-paper .eq img{max-width:none !important}"; d.head.append(wide); }   // (a wide equation scrolls at full size here, rather than shrinking to fit)
       if ((() => { const m = String(th.bg || "").match(/[0-9a-f]{6}/i); if (!m) return false; const v = parseInt(m[0], 16); return ((v >> 16) * 299 + ((v >> 8 & 255) * 587) + (v & 255) * 114) / 1000 < 110; })()) { const inv = d.createElement("style"); inv.textContent = "img.im,img.gl,.eq img{filter:invert(1) hue-rotate(180deg)}"; d.head.append(inv); }   // (equations on a dark page)
@@ -1178,7 +1207,11 @@ Object.assign(window.Reader, (() => {
       <div class="vs-modes">${b("pages", "One page", "Tap or swipe to turn")}${b("double", "Two pages", "Side by side, like an open book")}${b("scroll", "Scrolling", "One long page")}</div>
       ${key === "epub" && String(R.it.source || "").startsWith("reading-copy:") ? `<label class="vs-row">Equation size <input type="range" min="1" max="3.5" step="0.1" value="${S.readEq || 1.4}" data-vs-eq><b data-vs-eqv>${S.readEq || 1.4}×</b></label>` : ""}
       ${key === "epub" ? `<label class="vs-row">Text size <input type="range" min="70" max="180" step="5" value="${S.readFont || 100}" data-vs-font><b data-vs-fontv>${S.readFont || 100}%</b></label>
-        <label class="vs-row">Gap above and below <input type="range" min="0" max="120" step="4" value="${S.readGap || 0}" data-vs-gap><b data-vs-gapv>${S.readGap || 0}px</b></label>` : ""}
+        <label class="vs-row">Gap above and below <input type="range" min="0" max="120" step="4" value="${S.readGap || 0}" data-vs-gap><b data-vs-gapv>${S.readGap || 0}px</b></label>
+        <label class="vs-row">Side margins <input type="range" min="0" max="72" step="4" value="${S.readMargin || 0}" data-vs-margin><b data-vs-marginv>${S.readMargin || 0}px</b></label>
+        <label class="vs-row">Line spacing <input type="range" min="1.1" max="2.4" step="0.1" value="${S.readLine || 1.6}" data-vs-line><b data-vs-linev>${S.readLine || "1.6"}</b></label>
+        <div class="vs-row vs-faces" role="radiogroup" aria-label="Typeface">${FACES.map(([k, n]) => `<button class="btn sm ${(S.readFace || "") === k ? "on" : ""}" data-vs-face="${k}" role="radio" aria-checked="${(S.readFace || "") === k}">${n}</button>`).join("")}</div>` : ""}
+      ${brightRow()}
       ${key !== "epub" && m !== "scroll" ? `<label class="vs-row check"><input type="checkbox" data-vs-fitw ${$("#rStage").classList.contains("fitw") ? "checked" : ""}> Fit the width (scroll down the page)</label>` : ""}
       ${pdfComic ? `<label class="vs-row check"><input type="checkbox" data-vs-rtl ${rtl() ? "checked" : ""}> Right to left (manga)</label>` : ""}
       </div>`, "view");
@@ -1419,13 +1452,13 @@ Object.assign(window.Reader, (() => {
   /* ---------------- video */
   function video() {
     const it = R.it;
-    const st = shell(it, "video");
+    const st = shell(it, "video"); tellTheme(true);
     $("#reader").classList.add("calm");
     const skip = (s) => `<button class="v-skip" data-vskip="${s}">${s < 0 ? `↺ ${-s}` : `${s} ↻`}</button>`;
     st.innerHTML = `<div class="v-box"><video class="r-media" playsinline autoplay preload="metadata"></video><span class="v-flash" id="vFlash"></span>
         <button class="v-intro" id="vIntro" hidden>Skip intro ⏭</button></div>
       <div class="v-ctl"><div class="v-skips">${[-30, -10, -5].map(skip).join("")}<button class="v-play" data-vplay aria-label="Play or pause">❚❚</button>${[5, 10, 30].map(skip).join("")}</div>
-        <div class="v-line"><span class="v-t" data-vat>0:00</span><input type="range" min="0" max="1000" value="0" step="1" data-vseek aria-label="Place in the video"><span class="v-t" data-vdur>0:00</span><button class="v-rate" data-vrate aria-label="Speed">1×</button>${IOS ? `<button class="v-rate" data-vfull aria-label="Full screen">⛶</button>` : ""}<label class="v-auto" title="Skip intros and credits by itself"><input type="checkbox" id="vAuto" ${S.autoskip ? "checked" : ""}> Auto-skip</label></div></div>`;
+        <div class="v-line"><span class="v-t" data-vat>0:00</span><input type="range" min="0" max="1000" value="0" step="1" data-vseek aria-label="Place in the video"><span class="v-t" data-vdur>0:00</span><button class="v-rate" data-vrate aria-label="Speed">1×</button>${A && A.floatOpen ? `<button class="v-rate" data-vfloat aria-label="Small floating window">⧉</button>` : ""}${IOS ? `<button class="v-rate" data-vfull aria-label="Full screen">⛶</button>` : ""}${it.kind === "broadcast" ? `<button class="v-rate v-sound" data-rt="sound" aria-label="Only the sound: carry on listening">🎧 Listen</button>` : `<label class="v-auto" title="Skip intros and credits by itself"><input type="checkbox" id="vAuto" ${S.autoskip ? "checked" : ""}> Auto-skip</label>`}</div></div>`;
     const v = st.querySelector("video");
     R.video = v;
     // skipping: the buttons, or a double tap on the left or right half of the picture (10 s)
@@ -1467,6 +1500,7 @@ Object.assign(window.Reader, (() => {
         if (b.dataset.vskip) jump(Number(b.dataset.vskip));
         else if ("vplay" in b.dataset) v.paused ? v.play().catch(() => {}) : v.pause();
         else if ("vrate" in b.dataset) { v.playbackRate = RATES[(RATES.indexOf(v.playbackRate) + 1) % RATES.length]; b.textContent = v.playbackRate + "×"; }
+        else if ("vfloat" in b.dataset) return void Float.open();
         else if ("vfull" in b.dataset && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
         return show(true);
       }
@@ -1505,6 +1539,7 @@ Object.assign(window.Reader, (() => {
       resumed = true;
     };
     v.addEventListener("loadedmetadata", resume);
+    if (window.Float) { Float.follow(v, () => (R && R.it === it ? floatConf() : null)); }
     v.addEventListener("loadedmetadata", () => { paintTime(); setTimeout(() => { if (R && R.it === it && v.paused) { paintPlay(); show(true); } }, 600); });      // (it didn't start by itself)
     v.addEventListener("timeupdate", () => {
       if (v.duration && Math.abs(v.currentTime - lastSave) > 10) { lastSave = v.currentTime; save(v.currentTime.toFixed(0), v.currentTime / v.duration); }
@@ -1530,7 +1565,10 @@ Object.assign(window.Reader, (() => {
     v.src = (A && A.mediaUrl(R.name)) || R.url;
     // (the iPhone app hands the player the stored file itself: Safari seeks in it far more reliably)
     if (A && A.mediaUrlAsync) A.mediaUrlAsync(R.name).then((u) => { if (u && R && R.it === it) { resumed = false; v.src = u; } });
-    R.cleanup = ((prev) => () => { clearTimeout(hideT); if (R && R.dub) { R.dub.el.pause(); R.dub.el.removeAttribute("src"); R.dub.off(); R.dub = null; } v.pause(); v.removeAttribute("src"); v.load(); Media.hide(me); prev && prev(); })(R.cleanup);
+    // (now and then the engine refuses a good file for a moment: asked again, twice at most)
+    let tries = 0;
+    v.addEventListener("error", () => { if (v.error && v.error.code === 4 && v.src.startsWith("blob:") && tries++ < 2) setTimeout(() => { if (R && R.it === it) { resumed = false; const u = v.src; v.src = u; } }, 250); });
+    R.cleanup = ((prev) => () => { clearTimeout(hideT); if (R && R.dub) { R.dub.el.pause(); R.dub.el.removeAttribute("src"); R.dub.off(); R.dub = null; } v.pause(); v.removeAttribute("src"); v.load(); Media.hide(me); if (window.Float) Float.gone(); prev && prev(); })(R.cleanup);
     R.toc = async () => {
       const list = siblings(it);
       return list.length ? `<div class="toc-tree">${list.map((e) => `<button class="toc-row ep ${e.id === it.id ? "on" : ""} ${onPhone(e) ? "" : "off"}" data-toc-item="${e.id}"><span class="ep-c">${esc(epLabel(e))}</span><span class="ep-t">${esc(e.title || "")}</span>${e.watched ? "<span>✓</span>" : e.progress > 0.02 ? `<span>${Math.round(e.progress * 100)}%</span>` : ""}</button>`).join("")}</div>
@@ -1540,7 +1578,7 @@ Object.assign(window.Reader, (() => {
     // "Skip intro": the file's chapters (the computer lists them; kept with the subtitles). Auto-skip does it by itself.
     const ib = st.querySelector("#vIntro");
     let skipped = -1;
-    st.querySelector("#vAuto").onchange = (e) => { S.autoskip = e.target.checked; saveState(); skipped = -1; };
+    const autoBox = st.querySelector("#vAuto"); if (autoBox) autoBox.onchange = (e) => { S.autoskip = e.target.checked; saveState(); skipped = -1; };
     ib.onclick = () => { const s = skipTarget(v); if (s) { skipped = s.i; doSkip(v, s, nx); } };
     v.addEventListener("timeupdate", () => {
       const s = skipTarget(v);
@@ -1586,6 +1624,19 @@ Object.assign(window.Reader, (() => {
     for (let k = i + d; k >= 0 && k < list.length; k += d) if (onPhone(list[k])) return start(list[k]);
     toast(d > 0 ? "No later episode on the phone." : "No earlier episode on the phone.");
   }
+  const wantSub = (got, pref) => (pref.subLang === "off" ? "off" : (got.subs.find((t) => t.lang === pref.subLang && t.label === pref.subLabel) || got.subs.find((t) => t.lang === pref.subLang) || (pref.subLang ? null : got.subs.find((t) => t.default)) || {}).id || "off");
+  /* what the small floating window needs: this video as it's playing now, then the next episodes that are on the phone */
+  function floatConf() {
+    const v = R.video, it = R.it;
+    const one = (x, sub, aud) => {
+      const got = load(`subs-${x.id}.json`, null) || { subs: [], audio: [] }, pref = trackPref(x);
+      const sid = sub ?? wantSub(got, pref), s = (got.subs || []).find((t) => t.id === sid);
+      const i = aud ?? (got.audio || []).findIndex((a) => a.lang === pref.audioLang), dub = i > 0 && got.audio[i] ? dubName(x, got.audio[i]) : null;
+      return { id: x.id, src: A.mediaUrl(fileName(x)), title: x.title || "", vtt: s ? s.vtt : "", dub: dub ? A.mediaUrl(dub) : "" };
+    };
+    const sib = siblings(it), rest = it.kind === "tv" ? sib.slice(sib.findIndex((x) => x.id === it.id) + 1).filter(onPhone).slice(0, 3) : [];
+    return { sid: Date.now(), w: v.videoWidth || 16, h: v.videoHeight || 9, rate: v.playbackRate, list: [one(it, R.sub || "off", R.aud || 0), ...rest.map((x) => one(x))] };
+  }
   /* subtitles: the computer lists and converts them; they're kept on the phone for watching offline later */
   async function subtitles(it, v) {
     let got = load(`subs-${it.id}.json`, null);
@@ -1610,7 +1661,7 @@ Object.assign(window.Reader, (() => {
       v.appendChild(tr);
     }
     const pref = trackPref(it);
-    const want = pref.subLang === "off" ? "off" : (got.subs.find((t) => t.lang === pref.subLang && t.label === pref.subLabel) || got.subs.find((t) => t.lang === pref.subLang) || (pref.subLang ? null : got.subs.find((t) => t.default)) || {}).id || "off";
+    const want = wantSub(got, pref);
     setTimeout(() => pickSub(want), 300);
     const pickAudioPref = () => {
       if (!pref.audioLang) return;
@@ -1630,6 +1681,7 @@ Object.assign(window.Reader, (() => {
     if (!v || !g) return;
     if (R.dub) { R.dub.el.pause(); R.dub.el.removeAttribute("src"); R.dub.el.load(); R.dub.off(); R.dub = null; }
     R.aud = i;
+    if (window.Float) Float.changed();
     const name = i > 0 && dubName(R.it, g.audio[i] || {});
     v.muted = !!name;
     if (!name) return;
@@ -1657,13 +1709,14 @@ Object.assign(window.Reader, (() => {
     if (!v) return;
     [...v.textTracks].forEach((tt, j) => { const el = v.querySelectorAll("track")[j]; tt.mode = el && el.dataset.sid === sid ? "showing" : "disabled"; });
     R.sub = sid;
+    if (window.Float) Float.changed();
   }
   function trackSheet() {
     const g = R.tracks || { audio: [], subs: [] }, v = R.video;
     const multi = v && v.audioTracks && v.audioTracks.length > 1;
     sheet(`<div class="rs-head"><b>Subtitles and audio</b><button class="btn sm" data-rs-close>Done</button></div><div class="rs-body">
       <h4>Subtitles</h4><div class="vs-list"><button class="vs-opt ${(R.sub || "off") === "off" ? "on" : ""}" data-vs-sub="off">Off</button>${g.subs.map((s) => `<button class="vs-opt ${R.sub === s.id ? "on" : ""}" data-vs-sub="${esc(s.id)}">${esc(s.label)}</button>`).join("")}</div>
-      ${!g.subs.length ? `<p class="hint">${g.offline ? "Subtitles come from your computer: open this once while it can be reached, and they're kept for offline." : g.unsupported ? "This file's subtitles are pictures (PGS/VobSub), which can't be shown yet." : "This video has no subtitles."}</p>` : ""}
+      ${brightRow()}${!g.subs.length ? `<p class="hint">${g.offline ? "Subtitles come from your computer: open this once while it can be reached, and they're kept for offline." : g.unsupported ? "This file's subtitles are pictures (PGS/VobSub), which can't be shown yet." : "This video has no subtitles."}</p>` : ""}
       <h4>Audio</h4>${multi ? `<div class="vs-list">${[...v.audioTracks].map((t, i) => `<button class="vs-opt ${t.enabled ? "on" : ""}" data-vs-audio="${i}">${esc((g.audio[i] || {}).label || t.label || t.language || "Track " + (i + 1))}</button>`).join("")}</div>`
         : g.audio.length > 1 ? `<div class="vs-list">${g.audio.map((a, i) => { const ok = i === 0 || dubName(R.it, a); return `<button class="vs-opt ${(R.aud || 0) === i ? "on" : ""}" ${ok ? `data-vs-dub="${i}"` : "disabled"}>${esc(a.label || "Track " + (i + 1))}${ok ? "" : " (not on the phone yet)"}</button>`; }).join("")}</div>`
           + (g.audio.slice(1).some((a) => !dubName(R.it, a)) ? `<p class="hint">The other languages come from your computer with the video: they'll be here once it's been reachable.</p>` : "")
@@ -1707,6 +1760,7 @@ Object.assign(window.Reader, (() => {
       if (k === "pin") return pinMode(!R.pinMode);
       if (k === "mark") return toggleMark();
       if (k === "listen") return listen();
+      if (k === "sound" && R.video) { const it = R.it, at = R.video.currentTime || 0; R.video.pause(); close(); return void Listen.fromVideo(S.items[it.id] || it, at); }
       if (k === "ink") return toggleInk();
       if (k === "prevEp") return episode(-1);
       if (k === "nextEp") return episode(1);
@@ -1744,6 +1798,9 @@ Object.assign(window.Reader, (() => {
     const ti = t.closest("[data-toc-item]");
     if (ti) { const x = S.items[ti.dataset.tocItem]; if (!x || x.id === R.it.id) return closeSheet(); if (!onPhone(x)) return toast("Get this episode from your computer first."); return start(x); }
     const md = t.closest("[data-vs-mode]"); if (md) return setMode(R.kind, md.dataset.vsMode);
+    const fc = t.closest("[data-vs-face]");
+    if (fc) { S.readFace = fc.dataset.vsFace; document.querySelectorAll("[data-vs-face]").forEach((x) => { const on = x === fc; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); }); return restyle(); }
+    const bx = t.closest("[data-vs-brightx]"); if (bx) { e.preventDefault(); S.readBright = 0; saveState(); A.readBright(-1); bx.textContent = "The phone's"; bx.classList.add("on"); return; }
     const sb = t.closest("[data-vs-sub]");
     if (sb) { pickSub(sb.dataset.vsSub); const tr = (R.tracks.subs || []).find((x) => x.id === sb.dataset.vsSub); setTrackPref(R.it, { subLang: tr ? tr.lang : "off", subLabel: tr ? tr.label : null }); return trackSheet(); }
     const au = t.closest("[data-vs-audio]");
@@ -1771,11 +1828,14 @@ Object.assign(window.Reader, (() => {
       R.rend && R.rend.themes.fontSize(S.readFont + "%");
       clearTimeout(R.fontT); R.fontT = setTimeout(() => { saveState(); drawEpubPins(); }, 500);
     }
+    if (e.target.matches("[data-vs-margin]")) { S.readMargin = Number(e.target.value); $("[data-vs-marginv]").textContent = S.readMargin + "px"; restyle(); }
+    if (e.target.matches("[data-vs-line]")) { S.readLine = Number(e.target.value); $("[data-vs-linev]").textContent = S.readLine; restyle(); }
+    if (e.target.matches("[data-vs-bright]")) { S.readBright = Number(e.target.value) / 100; A.readBright(S.readBright); const x = $("[data-vs-brightx]"); x.textContent = "Use the phone's"; x.classList.remove("on"); clearTimeout(brightRow.t); brightRow.t = setTimeout(saveState, 400); }
     if (e.target.matches("[data-vs-gap]")) {
       S.readGap = Number(e.target.value);
       $("[data-vs-gapv]").textContent = S.readGap + "px";
       const box = $(".r-epub");
-      if (box) box.style.inset = `${S.readGap}px 0`;
+      if (box) box.style.inset = inset();
       clearTimeout(R.gapT); R.gapT = setTimeout(() => { try { R.rend && R.rend.resize(); } catch (err) {} saveState(); drawEpubPins(); }, 250);
     }
   });

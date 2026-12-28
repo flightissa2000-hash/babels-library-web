@@ -46,3 +46,4 @@ html[data-g-tab=catalogue] .find-btn,html[data-g-tab=news] .find-btn{color:#2a21
 .sheet-bar{background:linear-gradient(var(--bar-bg,var(--surface)),var(--bar-bg,var(--surface))),var(--bg);z-index:3}
 /* the longest tab name fits its card */
 [data-nav=folders] .tabs [data-tab=press] span{font-size:.62rem;letter-spacing:0;text-overflow:clip}
+/* the Workstation's projects */

@@ -13,10 +13,16 @@ const Listen = (() => {
   const keep = () => store("listen.json", { id: L.id, ch: L.ch, rate: L.rate });
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
   const ext = (c) => ((c.file || "").match(/\.\w+$/) || [".mp3"])[0].toLowerCase();
-  const fname = (id, n, m) => `ab${id}-${n}${ext(m.chapters[n])}`;
+  // (a Broadcast Desk video: its place is the video's own, so watching and listening carry on from each other; when the
+  //  video itself is on the phone its sound is played from it, and nothing is downloaded)
+  const desk = (id) => { const it = S.items[id]; return it && it.kind === "broadcast" ? it : null; };
+  const abname = (id, n, m) => `ab${id}-${n}${ext(m.chapters[n])}`;
+  const fname = (id, n, m) => { const v = desk(id); return v && onPhone(v) ? fileName(v) : abname(id, n, m); };
   const here = (id, n, m) => !!S.files[fname(id, n, m)];
   const allHere = (id, m) => m && m.chapters.every((_, n) => here(id, n, m));
-  const posOf = (it) => { const p = it && it.audio_pos; if (!p) return null; if (typeof p === "object") return p; try { return JSON.parse(p); } catch (e) { return null; } };
+  const posOf = (it) => {
+    if (it && it.kind === "broadcast") { const t = parseFloat(it.last_location) || 0, over = it.watched || (it.progress || 0) > 0.985; return t > 5 && !over ? { ch: 0, t } : null; }
+    const p = it && it.audio_pos; if (!p) return null; if (typeof p === "object") return p; try { return JSON.parse(p); } catch (e) { return null; } };
 
   /* the chapter list (and the sentences' times): from the computer, kept on the phone for offline */
   const mcache = {};
@@ -31,6 +37,8 @@ const Listen = (() => {
   // (the copy kept on the phone straight away, so pressing Listen never waits on the network; the computer's copy
   //  replaces it quietly in the background, for read-along times that have arrived since)
   async function manifest(id) {
+    const v = desk(id);                  // (a feed's video on the phone needs nothing from the computer: its own file is the sound)
+    if (v && onPhone(v) && !mcache[id]) return { source: "broadcast", chapters: [{ title: v.title || "", duration: v.duration || 0, file: fileName(v) }] };
     if (!mcache[id]) { const kept = load(`ab-${id}.json`, null); if (kept && kept.chapters) mcache[id] = kept; }
     if (mcache[id]) {
       if (!fresh[id] && S.conn.token) { fresh[id] = true; fetchManifest(id).then((m) => { if (m && L.id === id) { M = m; paint(); } }); }
@@ -64,7 +72,10 @@ const Listen = (() => {
   }
 
   /* ---------------- playing */
-  async function loadCh(n, t, play) {
+  let tries = 0, startAt = 0;
+  async function loadCh(n, t, play, again) {
+    if (!again) tries = 0;
+    startAt = t || 0;
     const id = L.id, m = M, my = ++loading;
     L.ch = n; keep();
     paint();
@@ -73,7 +84,7 @@ const Listen = (() => {
     // first, and plays the moment it's in.
     if (!here(id, n, m)) {
       want = { id, n, t, play };
-      if (!dl[id + ":" + n]) { toast("Downloading the audiobook… it starts playing as soon as this part is on the phone."); getAll(id, n); }
+      if (!dl[id + ":" + n]) { toast(desk(id) ? "Getting just the sound… it starts playing as soon as it's here." : "Downloading the audiobook… it starts playing as soon as this part is on the phone."); getAll(id, n); }
       else toast("This part is still downloading: it plays as soon as it's in.");
       paint();
       return;
@@ -118,11 +129,11 @@ const Listen = (() => {
     audio.removeAttribute("src"); audio.load();
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
     if ("mediaSession" in navigator) try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } catch (e) {}
-    paint();
+    told(); paint();
   }
   function skip(s) { if (audio.duration) audio.currentTime = Math.max(0, Math.min(audio.duration - 0.5, audio.currentTime + s)); }
   function chapter(d) { if (!M) return; const n = Math.max(0, Math.min(M.chapters.length - 1, L.ch + d)); loadCh(n, 0, !audio.paused || true); }
-  function setRate(r) { L.rate = r; audio.playbackRate = audio.defaultPlaybackRate = r; keep(); paint(); }
+  function setRate(r) { Tape.shut("ab"); L.rate = r; audio.playbackRate = audio.defaultPlaybackRate = r; keep(); paint(); }
   /** your place: saved (and synced), and the progress bar follows it */
   function save(done) {
     if (!L.id || !M) return;
@@ -130,6 +141,10 @@ const Listen = (() => {
     if (!it) return;
     const t = audio.currentTime || 0;
     savedAt = Date.now();
+    if (it.kind === "broadcast") {
+      const d = audio.duration || it.duration || 0; if (!d || (!t && !done)) return;
+      return change(L.id, { last_location: String(Math.round(done ? d : t)), progress: done ? 1 : Math.round(Math.min(1, t / d) * 1e4) / 1e4, ...(done ? { watched: 1, watched_at: now() } : {}) });
+    }
     const f = done && L.ch >= M.chapters.length - 1 ? 1 : fracAt(M, L.ch, t);
     const fields = { audio_pos: JSON.stringify({ ch: L.ch, t: Math.round(t * 100) / 100, done: !!done, f: Math.round(f * 1e4) / 1e4 }) };
     if (it.kind !== "music") fields.progress = Math.round(f * 1e4) / 1e4;
@@ -140,14 +155,18 @@ const Listen = (() => {
     for (const f of ticks) try { f(); } catch (e) {}
     paintTime();
   });
-  audio.addEventListener("pause", () => { save(false); paint(); });
+  /* Android's playback notification: it's what keeps the sound going once Babel is left or the screen is off */
+  const me = { command(cmd) { if (cmd === "toggle") toggle(); else if (cmd === "play") { if (audio.paused) toggle(); } else if (cmd === "pause") pause(); else if (cmd === "stop") stop(); else if (cmd === "prev" || cmd === "back") skip(-10); else if (cmd === "next" || cmd === "fwd") skip(10); } };
+  function told() { const it = S.items[L.id]; if (!audio.getAttribute("src") || !it) return Media.hide(me); Media.show(me, { title: it.title || "", artist: (it.authors || [])[0] || "", kind: "video", playing: !audio.paused }); }
+  audio.addEventListener("pause", () => { save(false); paint(); told(); });
   audio.addEventListener("error", () => {
     if (!audio.getAttribute("src")) return;
     const e = audio.error;
+    if (e && e.code === 4 && L.id && tries < 2) { tries++; const my = loading, at = startAt; return void setTimeout(() => { if (my === loading) loadCh(L.ch, at, true, true); }, 250); }      // (now and then a good file is refused for a moment: asked again before saying anything)
     toast(`This part couldn't be played${e ? " (" + ({ 1: "stopped", 2: "couldn't read it", 3: "couldn't decode it", 4: "the phone can't play this kind of file" }[e.code] || "error " + e.code) + ")" : ""}.`);
     paint();
   });
-  audio.addEventListener("play", () => { if (window.Jukebox) try { Jukebox.pauseForVideo(); } catch (e) {} paint(); session(); });
+  audio.addEventListener("play", () => { if (window.Jukebox) try { Jukebox.pauseForVideo(); } catch (e) {} paint(); session(); told(); });
   audio.addEventListener("ended", () => {
     if (M && L.ch + 1 < M.chapters.length) loadCh(L.ch + 1, 0, !(window.Nap && Nap.atEnd()));
     else { save(true); paint(); }
@@ -186,7 +205,7 @@ const Listen = (() => {
     if (first != null && first > 0) order.unshift(...order.splice(first, m.chapters.length - first));
     for (const n of order) {
       if (here(id, n, m) || dl[id + ":" + n]) continue;
-      const r = await bridge("downloadPath", `/sync/item/${id}/audio/${n}`, fname(id, n, m), `${(S.items[id] || {}).title || "Audiobook"} · ${m.chapters[n].title}`);
+      const r = await bridge("downloadPath", `/sync/item/${id}/audio/${n}`, abname(id, n, m), `${(S.items[id] || {}).title || "Audiobook"} · ${m.chapters[n].title}`);
       if (r.status !== 200) { toast(r.text || "Couldn't start the download."); break; }
       dl[id + ":" + n] = Number(r.text); n0++;
     }
@@ -219,7 +238,7 @@ const Listen = (() => {
     if (!m) return;
     for (const k of Object.keys(dl)) if (k.startsWith(id + ":")) { try { A.cancelDownload(dl[k]); } catch (e) {} delete dl[k]; }
     keepDl();
-    m.chapters.forEach((_, n) => { if (here(id, n, m)) A.deleteFile(fname(id, n, m)); });
+    m.chapters.forEach((_, n) => { const f = abname(id, n, m); if (S.files[f]) A.deleteFile(f); });
     refreshFiles(); setTimeout(paintSheet, 300);
     toast("Removed from the phone (download it again to listen)");
     paint();
@@ -272,10 +291,9 @@ const Listen = (() => {
     const sl = w.querySelector("#abSeek");
     if (sl && document.activeElement !== sl) { sl.max = d; sl.value = t; }
     const tm = w.querySelector("#abTime");
-    if (tm) tm.textContent = `${fmt(t)} / ${fmt(d)}`;
-    const tot = M.chapters.reduce((a, c) => a + c.duration, 0), done = M.chapters.slice(0, L.ch).reduce((a, c) => a + c.duration, 0) + t;
+    if (tm) tm.textContent = fmt(t);
     const left = w.querySelector("#abLeft");
-    if (left) left.textContent = `${Math.round(100 * fracAt(M, L.ch, t))}% through the book · ${fmt((tot - done) / (L.rate || 1))} left`;
+    if (left) left.textContent = "−" + fmt(d - t);
   }
   async function openWin(it) {
     const m = await manifest(it.id);
@@ -294,7 +312,8 @@ const Listen = (() => {
     paintWin();
     paint();
   }
-  function closeWin() { open = false; const w = $("#abWin"); if (w) w.hidden = true; paint(); }
+  Tape.on("ab", paintWin);
+  function closeWin() { open = false; Tape.shut("ab"); const w = $("#abWin"); if (w) w.hidden = true; paint(); }
   function paintWin() {
     const w = $("#abWin");
     if (!w || !M) return;
@@ -303,34 +322,26 @@ const Listen = (() => {
     const kept = allHere(L.id, M), busy = getting(L.id);
     const book = (it.file_type === "epub" || it.file_type === "pdf") && hereAny(it);
     const align = M.source === "narrated" ? (M.align || {}).status : "done";
-    w.innerHTML = `<div class="ab-top"><button class="back" data-ab-close aria-label="Close">⌄</button><span>Audiobook</span>${started ? `<button class="ab-stop" data-ab-stop>■ Stop</button>` : "<span></span>"}</div>
-      <div class="ab-art">${cover(it, false)}</div>
-      <h2>${esc(it.title || "")}</h2><p class="ab-by">${esc((it.authors || []).join(", "))}</p>
-      <p class="ab-ch"><b>${esc(c.title || "")}</b> · ${M.chapters.length > 1 ? `chapter ${L.ch + 1} of ${M.chapters.length}` : "one part"}</p>
-      <input type="range" id="abSeek" class="ab-seek" min="0" step="1" value="0">
-      <div class="ab-times"><span id="abTime"></span><span id="abLeft"></span></div>
-      <div class="ab-ctl"><button data-ab-ch="-1" aria-label="Previous chapter">⏮</button><button data-ab-skip="-30" aria-label="Back 30 seconds">↺30</button>
-        <button class="ab-pp" data-ab-pp aria-label="Play or pause">${started && !audio.paused ? "❚❚" : "▶"}</button>
-        <button data-ab-skip="30" aria-label="Forward 30 seconds">30↻</button><button data-ab-ch="1" aria-label="Next chapter">⏭</button></div>
-      ${!started && p && !p.done && (p.ch || p.t > 20) ? `<p class="hint ab-resume">Carries on from ${M.chapters.length > 1 ? `chapter ${(p.ch || 0) + 1}, ` : ""}${fmt(p.t)}</p>` : ""}
-      <div class="ab-rates">${RATES.map((r) => `<button class="${(L.rate || 1) === r ? "on" : ""}" data-ab-rate="${r}">${r}×</button>`).join("")}</div>
-      ${window.Nap ? Nap.row("chapter") : ""}
-      <div class="btns ab-acts">
-        ${book ? `<button class="btn" data-ab-read>📖 Read along</button>` : ""}
-        ${kept ? `<span class="hint">✓ Downloaded</span><button class="btn sm danger" data-ab-rm>Remove from phone</button>`
-          : busy ? `<span class="hint">⬇ Downloading… ${M.chapters.length - busy} of ${M.chapters.length} parts</span>`
-          : `<button class="btn primary" data-ab-get>⬇ Download to listen</button>`}
-      </div>
-      ${align === "running" || align === "waiting" ? `<p class="hint">The computer is still matching it to the book's text for read-along.</p>` : ""}
-      <details class="ab-list"${M.chapters.length > 1 ? "" : " hidden"}><summary>Chapters</summary><ol>${M.chapters.map((x, n) => `<li><button data-ab-go="${n}" class="${n === L.ch ? "on" : ""}"><span>${esc(x.title)}</span><small>${fmt(x.duration)}${here(L.id, n, M) ? " · ✓" : ""}</small></button></li>`).join("")}</ol></details>`;
+    const vid = !!desk(L.id), many = M.chapters.length > 1, r = L.rate || 1;
+    const list = `<details class="ab-list" open><summary hidden>Chapters</summary><ol>${M.chapters.map((x, n) => `<li><button data-ab-go="${n}" class="${n === L.ch ? "on" : ""}"><span>${esc(x.title)}</span><small>${fmt(x.duration)}${here(L.id, n, M) ? " · ✓" : ""}</small></button></li>`).join("")}</ol></details>`;
+    const more = `${book ? `<button class="btn" data-ab-read>Read along</button>` : ""}${vid ? (onPhone(it) ? `<button class="btn" data-ab-watch>Watch it from here</button>` : kept ? `<button class="btn" data-ab-rm>Take the sound off the phone</button>` : busy ? `<span>Getting the sound…</span>` : `<button class="btn primary" data-ab-get>Get the sound</button>`)
+      : kept ? `<button class="btn" data-ab-rm>Take it off the phone</button>` : busy ? `<span>Downloading: ${M.chapters.length - busy} of ${M.chapters.length} parts here</span>` : `<button class="btn primary" data-ab-get>Download to listen</button>`}`;
+    w.innerHTML = Tape.win({ who: "ab", close: "data-ab-close", kind: vid ? "Video, sound only" : "Audiobook", title: it.title || "", by: (it.authors || []).join(", ") || it.series || "",
+      part: vid ? "" : many ? `${c.title || ""} · ${L.ch + 1} of ${M.chapters.length}` : "", playing: started && !audio.paused,
+      note: !started && p && !p.done && (p.ch || p.t > 20) ? `Carries on from ${many ? `chapter ${(p.ch || 0) + 1}, ` : ""}${fmt(p.t)}` : align === "running" || align === "waiting" ? "The computer is still matching it to the book's text for read-along." : "",
+      seek: "abSeek", now: "abTime", end: "abLeft", keys: [{ at: `data-ab-skip="-15"`, t: "−15", say: "Back 15 seconds" }, { at: "data-ab-pp", ic: started && !audio.paused ? "pause" : "play", say: started && !audio.paused ? "Pause" : "Play" }, { at: `data-ab-skip="30"`, t: "+30", say: "Forward 30 seconds" }],
+      foot: [["speed", r + "×", r !== 1, "Speed"], ["nap", "Sleep", !!(window.Nap && Nap.on)], ...(started ? [["data-ab-stop", "Stop"]] : [])], more,
+      panels: { speed: { title: "Speed", html: `<div class="ab-rates">${RATES.map((x) => `<button class="${r === x ? "on" : ""}" data-ab-rate="${x}">${x}×</button>`).join("")}</div>` },
+        nap: { title: "Stop playing after", html: window.Nap ? Nap.row(vid ? "video" : "chapter") : "" }, ...(many ? { list: { title: "Chapters", html: list } } : {}) } });
     paintTime();
     w.querySelector("#abSeek").oninput = (e) => { if (audio.src) audio.currentTime = Number(e.target.value); };
   }
   document.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-ab-stop],[data-ab-open],[data-ab-pp],[data-ab-close],[data-ab-skip],[data-ab-ch],[data-ab-rate],[data-ab-go],[data-ab-get],[data-ab-rm],[data-ab-read],[data-listen-open],[data-ab-getid],[data-ab-rmid]");
+    const t = e.target.closest("[data-ab-stop],[data-ab-open],[data-ab-pp],[data-ab-close],[data-ab-skip],[data-ab-ch],[data-ab-rate],[data-ab-go],[data-ab-get],[data-ab-rm],[data-ab-read],[data-listen-open],[data-ab-getid],[data-ab-rmid],[data-ab-watch]");
     if (!t) return;
     if (t.dataset.abGetid) { getAll(Number(t.dataset.abGetid)).then(paintSheet); paintSheet(); return; }
-    if (t.dataset.abRmid) { if (confirm("Remove this audiobook from the phone? You can download it again.")) removeAll(Number(t.dataset.abRmid)); return; }
+    if (t.dataset.abRmid) return void askYes("Take this audiobook off the phone?", "You can download it again.", "Take it off").then((y) => y && removeAll(Number(t.dataset.abRmid)));
+    if (t.hasAttribute("data-ab-watch")) { const it = S.items[L.id]; stop(); closeWin(); if (it) Reader.start(it); return; }
     if (t.dataset.listenOpen) { const it = S.items[t.dataset.listenOpen]; if (it) openWin(it); return; }
     if (t.hasAttribute("data-ab-open")) { const it = S.items[L.id]; if (it) openWin(it); return; }
     if (t.hasAttribute("data-ab-close")) return closeWin();
@@ -339,16 +350,27 @@ const Listen = (() => {
     if (t.dataset.abSkip) return skip(Number(t.dataset.abSkip));
     if (t.dataset.abCh) return audio.src ? chapter(Number(t.dataset.abCh)) : play(L.id, { ch: Math.max(0, Math.min(M.chapters.length - 1, L.ch + Number(t.dataset.abCh))), t: 0 });
     if (t.dataset.abRate) return setRate(Number(t.dataset.abRate));
-    if (t.dataset.abGo) return play(L.id, { ch: Number(t.dataset.abGo), t: 0 });
+    if (t.dataset.abGo) return Tape.shut("ab"), play(L.id, { ch: Number(t.dataset.abGo), t: 0 });
     if (t.hasAttribute("data-ab-get")) return getAll(L.id);
     if (t.hasAttribute("data-ab-rm")) return removeAll(L.id);
     if (t.hasAttribute("data-ab-read")) { const it = S.items[L.id]; closeWin(); if (it) readHere(it); }
   });
+  /** the video player's 🎧: the same video, from the same second, as sound only (listening carries on outside Babel) */
+  async function fromVideo(it, t) { if (await manifest(it.id)) { await play(it.id, { ch: 0, t }); await openWin(S.items[it.id] || it); } }
+  { // Back closes an open panel, then the player's window (it goes on in the little bar)
+    const back0 = window.Native.onBack;
+    window.Native.onBack = () => {
+      if (Tape.shut("ab")) { paintWin(); return true; }
+      if (open && !Reader.open) { closeWin(); return true; }
+      if ($("#sheet").dataset.jxNow && !$("#sheet").hidden && Tape.shut("jx")) { Jukebox.openNow(); return true; }
+      return back0 ? back0() : false;
+    };
+  }
   addEventListener("resize", () => paint());
   setTimeout(() => { if (Object.keys(dl).length) watch(); }, 1500);
 
   return {
-    audio, play, pause, stop, toggle, open: openWin, manifest, sheetButton, posOf, fracAt, posAt, paint,
+    audio, play, fromVideo, pause, stop, toggle, open: openWin, manifest, sheetButton, posOf, fracAt, posAt, paint,
     state: () => ({ id: L.id, ch: L.ch, t: audio.currentTime || 0, playing: !!audio.src && !audio.paused, loaded: !!audio.src }),
     onTick: (f) => ticks.add(f), offTick: (f) => ticks.delete(f),
   };

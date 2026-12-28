@@ -1,0 +1,53 @@
+/* The tabs, put away until pulled (js/pull.js): a stub on the right edge, the index cards behind it, and the apps fanned out from the corner. */
+:root{--pull:0;--pull-solid:var(--surface)}
+[data-theme=galaxy]{--pull-solid:#0c1130}[data-theme=press]{--pull-solid:#f7f0de}[data-theme=eink]{--pull-solid:#fff}
+.apps-btn,.apps-fan,.pull-still{display:none}
+html:not(.dex)[data-nav=folders] .tabs{width:178px;z-index:64;gap:8px;padding:calc(84px + var(--cut,0px)) 0 calc(28px + env(safe-area-inset-bottom));justify-content:center;border:0;background:none;box-shadow:none;touch-action:none;
+  transform:translateX(calc((1 - var(--pull)) * 104%));visibility:hidden;transition:transform .22s ease-out,visibility 0s .22s}
+html.tabs-out:not(.dex)[data-nav=folders] .tabs{visibility:visible;transition:transform .22s ease-out}
+html:not(.dex)[data-nav=folders] .tabs button[data-tab]{flex:1 1 0;min-height:0;max-height:74px;width:204px;margin:0;padding:0 34px 0 16px;flex-direction:row;justify-content:flex-start;gap:12px;border-radius:16px 0 0 16px;border-right:0;opacity:1;
+  box-shadow:0 4px 12px rgba(0,0,0,.4);transition:transform .12s;touch-action:none}
+html:not(.dex)[data-nav=folders]:not([data-theme=press]) .tabs button[data-tab]{border:0;background:var(--tabc);color:#101633}
+html:not(.dex)[data-nav=folders] .tabs button[data-tab] span{display:block;writing-mode:horizontal-tb;transform:none;max-height:none;min-width:0;font-size:min(1.12rem,22px);letter-spacing:0;line-height:1.2}
+html:not(.dex)[data-nav=folders] .tabs button[data-tab] b{flex:none;color:inherit;font-size:24px}
+html:not(.dex)[data-nav=folders] .tabs button[data-tab].on{transform:translateX(-10px)}
+html:not(.dex)[data-nav=folders] .tabs button[data-tab].hot{transform:translateX(-22px);box-shadow:0 0 0 4px #fff,0 4px 12px rgba(0,0,0,.5)}
+html:not(.dex)[data-nav=folders] .tabs .nav-hide{display:none}
+.tabs b svg,.nav-nub b svg,.tb-row i svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tb-row i svg{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.2em}
+/* the stub: on the cards' edge, so it goes with them */
+html:not(.dex)[data-nav=folders] .nav-nub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;position:fixed;right:0;top:calc(var(--nub-y,50%) - 60px);z-index:16;width:24px;height:120px;padding:0;border:0;border-radius:14px 0 0 14px;
+  background:var(--tabc,var(--accent));color:#101633;opacity:1;box-shadow:0 3px 12px rgba(0,0,0,.45);touch-action:none;animation:none;transform:translateX(calc(var(--pull) * -178px));transition:transform .22s ease-out}
+html:not(.dex)[data-nav=folders] .nav-nub i{order:2;width:4px;height:34px;border-radius:2px;background:currentColor;opacity:.55;font-size:0}
+html:not(.dex)[data-nav=folders] .nav-nub b{font-size:17px}
+html.tabs-out:not(.dex)[data-nav=folders] .nav-nub{z-index:63}
+html.tabs-out:not(.dex)[data-nav=folders] .nav-scrim,html.fan-out:not(.dex)[data-nav=folders] .nav-scrim{display:block;position:fixed;inset:0;z-index:62;background:#04060f;opacity:calc(var(--pull) * .6);touch-action:none;transition:opacity .2s}
+html.pull-live .tabs,html.pull-live .nav-nub,html.pull-live .nav-scrim{transition:none!important}
+/* your apps, from the corner */
+html.tabs-out .apps-btn:not([hidden]){display:grid;place-items:center;position:fixed;left:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:66;width:56px;height:56px;padding:0;border:0;border-radius:50%;background:#e6ebff;color:#101633;box-shadow:0 0 0 3px rgba(8,11,30,.55),0 5px 14px rgba(0,0,0,.5);touch-action:none;
+  opacity:calc(var(--pull) * 1.6 - .6);transition:opacity .2s}
+.apps-btn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+html.fan-out .apps-fan:not([hidden]){display:block;position:fixed;inset:0;z-index:65;overflow:hidden;touch-action:none}
+html.fan-out:not(.dex)[data-nav=folders] .tabs{transform:translateX(115%);visibility:hidden}html.fan-out:not(.dex)[data-nav=folders] .nav-nub{transform:none;visibility:hidden}
+.pf-disc{position:absolute;border-radius:50%;background:var(--pull-solid);box-shadow:0 0 0 2px color-mix(in srgb,var(--ink) 30%,transparent),0 0 40px rgba(0,0,0,.5)}
+.pf-app{position:absolute;display:block;width:80px;margin:-28px 0 0 -40px;transition:transform .1s}
+.pf-app .ao-app{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;width:80px;min-height:78px;padding:0;margin:0;border:0;background:none!important;box-shadow:none!important;color:var(--ink)}
+.pf-app .ao-ic{display:grid;place-items:center;width:54px;height:54px;border-radius:16px;font-size:1.5rem}.pf-app .ao-ic img{width:46px;height:46px}
+.pf-app .ao-app b{max-width:80px;font:700 13px/1.2 var(--font-ui,sans-serif);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-app .ao-app>i{position:absolute;top:-6px;right:0;padding:1px 6px;border-radius:7px;background:var(--accent);color:var(--accent-ink,#fff);font:800 11px/1.4 var(--font-ui,sans-serif);font-style:normal}
+.many .pf-app{width:66px;margin:-24px 0 0 -33px}.many .pf-app .ao-app{width:66px;min-height:62px;gap:2px}.many .pf-app .ao-ic{width:44px;height:44px;border-radius:13px}.many .pf-app .ao-ic img{width:38px;height:38px}.many .pf-app .ao-app b{max-width:66px;font-size:12px}
+.pf-app.hot{transform:scale(1.25);z-index:1}.pf-app.hot .ao-ic{box-shadow:0 0 0 3px var(--accent)}
+/* what the phone draws by itself (a web page, the mail), as a picture while the cards are out */
+.pull-still:not([hidden]){display:block;position:fixed;inset:0;z-index:61;width:100%;height:100%;object-fit:fill}
+/* e-readers: black on white, nothing slides */
+html.eink:not(.dex)[data-nav=folders] .nav-nub{background:#fff!important;color:#000!important;box-shadow:0 0 0 2px #000!important}
+html.eink:not(.dex)[data-nav=folders] .tabs{background:none!important}
+html.eink:not(.dex)[data-nav=folders] .tabs button[data-tab]{background:#fff!important;color:#000!important;box-shadow:0 0 0 2px #000!important}
+html.eink:not(.dex)[data-nav=folders] .tabs button[data-tab]:is(.on,.hot){background:#000!important;color:#fff!important}
+html.eink:not(.dex)[data-nav=folders] .tabs button[data-tab] :is(b,span,svg){background:none!important;color:inherit!important}html.eink .pf-disc{border:2px solid #000!important}
+html.eink .nav-scrim{background:#fff!important}html.eink .apps-btn{background:#000!important;color:#fff!important;box-shadow:none!important}
+html.eink :is(.tabs,.nav-nub,.nav-scrim,.pf-app,.tabs button){transition:none!important}
+/* the newspaper: ruled cards, square corners */
+[data-theme=press] .nav-nub{border:2px solid #2a2118!important;border-right:0!important;border-radius:4px 0 0 4px!important}
+[data-theme=press]:not(.dex)[data-nav=folders] .tabs button[data-tab]{border-radius:4px 0 0 4px}
+@media (orientation:landscape) and (max-height:560px){html:not(.dex)[data-nav=folders] .tabs{gap:4px;padding-top:10px;padding-bottom:10px}html:not(.dex)[data-nav=folders] .tabs button[data-tab]{border-radius:10px 0 0 10px}html:not(.dex)[data-nav=folders] .tabs button[data-tab] span{font-size:15px}html:not(.dex)[data-nav=folders] .tabs button[data-tab] b{font-size:19px}}
+#aoMenuOver .ao-shade{z-index:70}#aoMenuOver .ao-menu{z-index:71}      /* (an app held in the fan: its menu goes over it) */

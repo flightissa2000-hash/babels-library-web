@@ -5,12 +5,18 @@
      the rest    the service worker (sw.js) serves files, covers and comic pages; Safari does the browsing, its
                  speech recognition the dictation, Web Push the News notifications */
 (() => {
-  const APP_SCRIPTS = ["js/themes.js", "vendor/jszip.min.js", "vendor/epub.min.js", "vendor/pdf.min.js", "js/strips.js", "js/app.js", "js/online.js", "js/jukebox.js", "js/listen.js", "js/dictate.js", "js/journal.js", "js/jots.js", "js/ipt.js", "js/shows.js", "js/catalogue.js", "js/news.js", "js/anime.js", "js/broadcast.js", "js/readers.js", "js/find.js", "js/handy.js", "js/pagekeys.js", "js/layouts.js", "js/sky.js", "js/addons.js", "js/mail.js", "js/quick.js"];
+  const APP_SCRIPTS = ["js/themes.js", "vendor/jszip.min.js", "vendor/epub.min.js", "vendor/pdf.min.js", "js/strips.js", "js/app.js", "js/online.js", "js/tape.js", "js/jukebox.js", "js/listen.js", "js/dictate.js", "js/journal.js", "js/jots.js", "js/ipt.js", "js/shows.js", "js/catalogue.js", "js/news.js", "js/anime.js", "js/broadcast.js", "js/browser.js", "js/readers.js", "js/find.js", "js/handy.js", "js/work.js", "js/workdesk.js", "js/pagekeys.js", "js/layouts.js", "js/sky.js", "js/addons.js", "js/mail.js", "js/quick.js", "js/pages.js", "js/library.js", "js/comfort.js", "js/pull.js"];
   const kv = new Map();
+  // Safari only sends a tap for something that listens for one itself or sits inside something that does (the page's own listening doesn't count):
+  // without this a tap on the shade beside the tabs, or behind a sheet, does nothing
+  const tapSeen = new WeakSet(), tapHear = () => { for (const e of document.body.children) if (!tapSeen.has(e)) { tapSeen.add(e); e.addEventListener("click", () => {}); } };
+  tapHear(); new MutationObserver(tapHear).observe(document.body, { childList: true });
   const files = {};               // name -> size, finished files only
   const dls = {};                 // download id -> {item, name, title, total, done, state}
   const ups = [];                 // files going to the computer
-  let free = 0, lock = null, objUrl = null;
+  let free = 0, lock = null;
+  const links = new Map();                 // name -> the link players use (mediaUrlAsync)
+  const unlink = (name) => { const u = links.get(name); if (u) { links.delete(name); setTimeout(() => URL.revokeObjectURL(u), 60000); } };
   const isIPad = /iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const done = (id, status, text, extra) => window.Native && window.Native.done(id, status, text == null ? "" : String(text), extra == null ? "" : String(extra));
   const say = (m) => window.toast && window.toast(m);
@@ -45,7 +51,7 @@
       if (d.state === "cancelled") return;
       const start = rec.pieces * PIECE;
       if (rec.size && start >= rec.size) break;
-      const r = await Net.call("GET", "/sync/file/" + d.item, null, 180000, { Range: `bytes=${start}-${start + PIECE - 1}` });
+      const r = await Net.call("GET", d.path || "/sync/file/" + d.item, null, 180000, { Range: `bytes=${start}-${start + PIECE - 1}` });
       if (d.state === "cancelled") return;
       if (r.status === 206 || r.status === 200) {
         const cr = /\/(\d+)\s*$/.exec(r.res.headers.get("content-range") || "");
@@ -202,6 +208,7 @@
     // files kept on this device
     files: () => JSON.stringify(files),
     deleteFile(name) {
+      unlink(name);
       delete files[name];
       DB.removeFile(name).then(estimate).catch(() => {});
       navigator.serviceWorker.controller?.postMessage({ forget: name });
@@ -303,10 +310,16 @@
     // players
     mediaUrl: () => "",
     async mediaUrlAsync(name) {
+      // one link per file, the same for everyone who asks: a player opening used to end the link another was still playing
+      // from. The six used last are kept (a link costs nothing: the file itself stays in storage)
+      const had = links.get(name);
+      if (had) { links.delete(name); links.set(name, had); return had; }
       const b = await DB.blob(name);
       if (!b) return "";
-      if (objUrl) URL.revokeObjectURL(objUrl);
-      return (objUrl = URL.createObjectURL(b));
+      if (links.has(name)) return links.get(name);
+      links.set(name, URL.createObjectURL(b));
+      if (links.size > 6) { const [old, u] = links.entries().next().value; links.delete(old); URL.revokeObjectURL(u); }
+      return links.get(name);
     },
     keepAwake(on) {
       if (!navigator.wakeLock) return;
@@ -320,6 +333,13 @@
       let total = 0;
       try { total = S.items[itemId].file_size || 0; } catch (e) {}      // (the app's own state, a global of app.js)
       dls[dl] = { item: itemId, name, title, total, done: 0, state: "waiting" };
+      persistDls();
+      setTimeout(() => { done(id, 200, String(dl), "remote"); runDownloads(); }, 0);
+    },
+    // (a file with an address of its own: an audiobook's part, a feed video's sound)
+    downloadPath(id, path, name, title) {
+      const dl = Date.now() * 10 + Math.floor(Math.random() * 10);
+      dls[dl] = { path, name, title, total: 0, done: 0, state: "waiting" };
       persistDls();
       setTimeout(() => { done(id, 200, String(dl), "remote"); runDownloads(); }, 0);
     },

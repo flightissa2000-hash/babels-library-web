@@ -188,8 +188,6 @@ html.dex [data-theme=wordtown] .btm-title b,html.dex[data-theme=wordtown] .btm-t
 html.dex .st-pick{max-width:560px}
 html.dex .top h1{display:none}
 html.dex #sheet>*{max-width:1040px;margin-left:auto;margin-right:auto}
-html.dex #sheet .it-head .cov,html.dex #sheet .it-head>.cov{max-width:none}
-html.dex .it-head{grid-template-columns:180px 1fr;gap:22px}
 
 /* ===================================================== the computer's layouts, for the phone */
 .ll-sn{display:inline-block;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--accent);color:var(--accent-ink,#fff);font:800 .62rem var(--font-ui,sans-serif);font-style:normal;vertical-align:middle}

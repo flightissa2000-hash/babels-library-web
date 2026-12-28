@@ -32,8 +32,9 @@ function load(name, fallback) { try { const t = A ? A.load(name) : localStorage.
 function store(name, obj) { const t = JSON.stringify(obj); if (A) A.save(name, t); else try { localStorage.setItem(name, t); } catch (e) {} }
 function saveState() {
   store("state.json", { conn: S.conn, since: S.since, lastSync: S.lastSync, theme: S.theme, themeChoice: S.themeChoice, autoGet: S.autoGet, downloads: S.downloads, xdl: S.xdl, autoskip: S.autoskip, trackPrefs: S.trackPrefs,
-    readMode: S.readMode, search: S.search, nav: S.nav, eink: S.eink, jstyle: S.jstyle, tabsOff: S.tabsOff, blayout: S.blayout, bsecond: S.bsecond, bhome: S.bhome, dexMode: S.dexMode, dexScale: S.dexScale, bulletinPeriod: S.bulletinPeriod, press: S.press,
-    area: S.area, kind: S.kind, libLayout: S.libLayout, groupBy: S.groupBy, groupByArea: S.groupByArea, sort: S.sort, coll: S.coll, readFont: S.readFont, readGap: S.readGap });
+    readMode: S.readMode, search: S.search, nav: S.nav, eink: S.eink, einkSet: S.einkSet, jstyle: S.jstyle, tabsOff: S.tabsOff, nubY: S.nubY, blayout: S.blayout, bsecond: S.bsecond, bhome: S.bhome, dexMode: S.dexMode, dexScale: S.dexScale, bulletinPeriod: S.bulletinPeriod, noStream: S.noStream, press: S.press,
+    area: S.area, kind: S.kind, libLayout: S.libLayout, groupBy: S.groupBy, groupByArea: S.groupByArea, sort: S.sort, coll: S.coll, readFont: S.readFont, readGap: S.readGap, readEq: S.readEq,
+    want: S.want, wifiOnly: S.wifiOnly, keep: S.keep, keepSkip: S.keepSkip, textSize: S.textSize, tabSet: S.tabSet, nextOrder: S.nextOrder, noFloat: S.noFloat, readFace: S.readFace, readLine: S.readLine, readMargin: S.readMargin, readBright: S.readBright });
 }
 /* ---------------------------------------------------------------- profiles
    The computer keeps the profiles (everyone who uses the library): the phone is logged in as one of them and sees its
@@ -189,7 +190,7 @@ document.addEventListener("click", async (e) => {
   const t = e.target;
   if (t.closest("#profChip")) {            // the face in the top bar: whose library is this?
     const id = await askKeep("Who's reading?", "Each profile keeps its own place in every book and film.",
-      [...Prof.list.map((p) => [`${p.face}  ${p.name}${p.id === Prof.cur ? "  ✓" : ""}`, p.id]), ["Manage profiles…", "@manage"]]);
+      [...Prof.list.map((p) => [`${p.face}  ${p.name}${p.id === Prof.cur ? "  ✓" : ""}`, p.id]), ["⚙  Settings", "@manage"]]);
     if (id === "@manage") return setTab("settings");
     if (id && id !== Prof.cur) Prof.switchTo(id);
     return;
@@ -205,7 +206,7 @@ document.addEventListener("click", async (e) => {
   const d = t.closest("[data-prof-del]");
   if (d) {
     const p = Prof.list.find((x) => x.id === d.dataset.profDel);
-    if (p && confirm(`Remove ${p.name}'s profile? Their progress on this phone is forgotten. (The library itself isn't touched.)`)) { Prof.remove(p.id); paintProfile(); render(); }
+    if (p) askYes(`Remove ${p.name}'s profile?`, "Their progress on this phone is forgotten. The library itself isn't touched.", "Remove").then((y) => { if (y) { Prof.remove(p.id); paintProfile(); render(); } });
   }
 });
 document.addEventListener("change", (e) => {
@@ -230,7 +231,7 @@ document.addEventListener("submit", async (e) => {
 });
 function paintProfile() {
   const c = $("#profChip"), p = Prof.me();
-  if (c && p) { c.textContent = p.face; c.title = `${p.name} (tap to switch)`; c.hidden = Prof.list.length < 2; }
+  if (c && p) { c.textContent = p.face; c.title = `${p.name} (tap to switch)`; c.hidden = false; }      // (always there: Settings are behind it)
 }
 
 let libTimer = null;
@@ -250,7 +251,7 @@ function saveOps() { store("ops.json", S.ops); store("jops.json", S.jops); }
   Prof.apply();
   pushConn();
 })();
-function pushConn() { if (A) A.setConn(JSON.stringify(S.conn)); }
+function pushConn() { if (A) A.setConn(JSON.stringify(S.conn)); if (A && A.wifiOnly) A.wifiOnly(!!S.wifiOnly); }
 
 /* ---------------------------------------------------------------- the bridge's answers */
 const waiting = new Map();
@@ -258,18 +259,21 @@ let seq = 0;
 window.Native = {
   done(id, status, text, route) { const w = waiting.get(id); if (w) { waiting.delete(id); w({ status, text, route }); } },
   onResume() { refreshFiles(); sync(); },
-  onPause() { if (Reader.open) Reader.saveNow(); saveLibrary(); },
+  onPause() { Gone.commit(); if (Reader.open) Reader.saveNow(); saveLibrary(); },
   onBack() {
     if (window.PageKeys && PageKeys.cancel()) return true;
     if (S.tab === "settings" && S.setPane && S.conn.token && $("#sheet").hidden && !Reader.open) { S.setPane = null; render(); return true; }
     if (Reader.open) return Reader.back();
-    if (!$("#sheet").hidden) { closeSheet(); return true; }
+    if (!$("#sheet").hidden && $("#itForm")) { leaveEdit(); return true; }        // (editing: back to its page)
+    if (!$("#sheet").hidden) { if (!Pages.back()) closeSheet(); return true; }
     if (S.tab === "broadcast" && typeof AnimeTab !== "undefined" && AnimeTab.back()) return true;     // a show's page in the Anime tab: one step back
     if (S.tab === "catalogue" && Catalogue.back()) return true;
     if (S.tab === "browser" && streamIt.from) {        // done watching: back to the show's page, with the new place
-      const f = streamIt.from; setTab(f.tab); if (f.id && S.items[f.id]) openSheet(f.id);
+      const f = streamIt.from; setTab(f.tab); if (f.page) Pages.restore(f.page); else if (f.id && S.items[f.id]) openSheet(f.id);
       setTimeout(() => sync(), 600); return true;
     }
+    if (S.tab === "work" && Projects.back()) return true;
+    if (S.tab === "settings") { setTab(S.setFrom || "home"); return true; }       // (Settings opened from the face: back to where you were)
     if (S.tab !== "home") { setTab("home"); return true; }
     return false;
   },
@@ -294,10 +298,17 @@ async function api(method, path, body) {
   if (web) Online.remember(method, path, data);
   return data;
 }
-function toast(msg) {
+function toast(msg, undo) {            // (undo: what the Undo button does; it stays a little longer then)
   const t = $("#toast");
   t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2800);
+  t.classList.toggle("has-undo", !!undo);
+  if (undo) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.undo = ""; b.textContent = "Undo";
+    b.onclick = (e) => { e.stopPropagation(); clearTimeout(toast.t); t.hidden = true; undo(); };
+    t.append(b);
+  }
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), undo ? 7000 : 2800);
 }
 
 /* a small question with a few answers (a sheet from the bottom); resolves to the chosen answer's value, or null */
@@ -319,15 +330,9 @@ function askPin(title, text, fields = [["pin", "PIN"]], ok = "OK") {
 /* watching from the computer without getting the file first, only on the same network. This page (https) may not load video
    from an address at home, so the computer gives a link to a player page of its own (stream.py): opened over the app on an
    iPhone, in Babel's own browser on Android. It keeps the place by itself; the next sync brings it here. */
-const canStream = (it) => !!A && !!S.conn.token && !!it && !!it.has_file && (["tv", "movie"].includes(it.kind) || (it.kind === "broadcast" && it.format === "video"));
+const canStream = (it) => !(S.noStream || {})[Prof.cur] && !!A &&      // (a profile can have it switched off: the setting no_stream on the computer)
+  !!S.conn.token && !!it && !!it.has_file && (["tv", "movie"].includes(it.kind) || (it.kind === "broadcast" && it.format === "video"));
 const streamBtn = (it, cls = "sm") => (canStream(it) ? `<button class="btn ${cls}" data-stream="${it.id}">▶ Stream</button>` : "");
-// a show's page: stream the episode you're on (else the first you haven't watched), without opening it first
-function streamNext(list) {
-  const l = list.filter((x) => x.kind === "tv" && canStream(x)).sort(seriesOrder), going = l.filter((x) => !x.watched && x.progress > 0.01).sort((a, b) => (b.opened_at || 0) - (a.opened_at || 0))[0];
-  const it = going || l.find((x) => !x.watched) || l[0];
-  return it ? `<div class="btns" style="margin:0 0 14px"><button class="btn primary" data-stream="${it.id}">▶ Stream ${esc(it.episode != null ? `S${it.season ?? 1} E${it.episode}` : it.title)}${going ? " (carry on)" : ""}</button></div>
-    <p class="hint">Or tap an episode to stream that one. On your home Wi-Fi only.</p>` : "";
-}
 function streamIt(it) {
   const after = it.kind !== "tv" || !inSeries(it) ? [] : Object.values(S.items).filter((x) => x.kind === "tv" && x.has_file && !isCopy(x) && inSeries(x) && seriesKey(x.series) === seriesKey(it.series)).sort(seriesOrder);
   const then = after.slice(after.findIndex((x) => x.id === it.id) + 1).map((x) => x.id).slice(0, 50);
@@ -339,7 +344,7 @@ function streamIt(it) {
   // Android: straight into Babel's browser; Back comes back to where you were
   if (!WEB) return api("POST", "/sync/stream", { id: it.id, then }).then(({ url }) => {
     if (!w.isConnected) return;
-    w.remove(); streamIt.from = { tab: S.tab, id: S.sheetId != null && !$("#sheet").hidden ? it.id : null };
+    w.remove(); streamIt.from = { tab: S.tab, id: S.sheetId != null && !$("#sheet").hidden ? it.id : null, page: Pages.onSeason() ? Pages.here() : null };
     A.openBrowser(url);
   }).catch((e) => { w.querySelector(".st-say").textContent = e.offline ? "Your computer can't be reached. Is it on?" : e.message; w.querySelector("[data-x]").textContent = "OK"; });
   // (a link to tap, not a window opened by itself: Safari blocks those once something has been waited for)
@@ -361,6 +366,20 @@ function askKeep(title, text, answers) {
   });
 }
 
+/* a yes/no question, and a line of text, in Babel's own window (the phone's box says "The page at https://… says") */
+const askYes = (title, text, ok = "Yes", cls = "danger") => askKeep(title, text, [[ok, true, cls], ["Cancel", null]]).then(Boolean);
+function askText(title, label, value = "", ok = "Save") {
+  return new Promise((done) => {
+    const w = document.createElement("div");
+    w.className = "keep-ask";
+    w.innerHTML = `<form class="ka-card" role="dialog"><h3>${esc(title)}</h3><label class="field"><span>${esc(label)}</span><input name="v" maxlength="120" autocomplete="off" value="${esc(value)}"></label>
+      <div class="ka-row"><button class="btn primary">${esc(ok)}</button><button type="button" class="btn" data-x>Cancel</button></div></form>`;
+    const end = (v) => { w.remove(); done(v); };
+    w.querySelector("form").onsubmit = (e) => { e.preventDefault(); end(w.querySelector("input").value.trim()); };
+    w.onclick = (e) => { if (e.target === w || e.target.closest("[data-x]")) end(""); };
+    document.body.append(w); w.querySelector("input").select();
+  });
+}
 /* pages kept for 30 days: a few days before one is due, ask whether to delete it or keep it longer */
 const EXPIRY = { asking: false, later: {} };
 async function checkExpiring() {
@@ -411,6 +430,9 @@ addEventListener("resize", () => { const was = document.documentElement.classLis
 /* the e-reader theme (phone only): black on white with no motion, picked by itself when E-reader mode is switched on */
 if (window.THEMES && !THEMES.eink) THEMES.eink = { name: "E-reader", inspired: "e-ink screens", swatch: ["#ffffff", "#000000", "#777777"],
   spines: ["#222222", "#555555", "#888888", "#3a3a3a", "#6e6e6e", "#9a9a9a"], reader: { bg: "#ffffff", ink: "#000000", font: "Georgia, serif" }, pageTint: "" };
+/* the Newspaper theme (phone only, css/press.css): the whole app in the Gazette's own look */
+if (window.THEMES && !THEMES.press) THEMES.press = { name: "Newspaper", inspired: "the Gazette and the Broadcast Desk", swatch: ["#f7f0de", "#2a2118", "#c4301c", "#f2c14e", "#a9cfc6"],
+  spines: ["#8f2a1a", "#2a2118", "#1f4668", "#28582d", "#8a6a1f", "#5b3a5e", "#7a6345"], reader: { bg: "#fbf5e6", ink: "#2a2118", font: "'Libre Baskerville', Georgia, serif" }, pageTint: "" };
 function applyTheme() {
   const k = S.eink ? "eink" : S.themeChoice !== "auto" ? S.themeChoice : S.theme;
   document.documentElement.dataset.theme = window.THEMES && THEMES[k] ? k : "wordtown";
@@ -419,16 +441,20 @@ function applyTheme() {
   document.documentElement.dataset.nav = S.nav;
   fitDex();
   document.documentElement.dataset.jstyle = S.jstyle;
-  if (!BLAYOUTS.some((b) => b[0] === S.blayout)) S.blayout = "standard";
-  document.documentElement.classList.toggle("tabs-off", !!S.tabsOff);
+  if (!BLAYOUTS.includes(S.blayout)) S.blayout = "standard";
+  document.documentElement.classList.toggle("tabs-off", S.nav === "folders" || !!S.tabsOff);       // (pull-out tabs: the page always has the whole width)
   document.documentElement.classList.toggle("eink", !!S.eink);       // (e-reader screens: no motion, plain black on white)
   document.body.classList.remove("nav-open");
   placeNub();
-  if (A && A.setBrowserTheme) {          // the browser screen is native: tell it the theme's colours (and the browser's layout)
-    const cs = getComputedStyle(document.documentElement), c = (v) => cs.getPropertyValue(v).trim();
-    A.setBrowserTheme(JSON.stringify({ theme: document.documentElement.dataset.theme, layout: S.blayout, second: S.bsecond === "swap" ? "swap" : "split", bg: c("--bg"), surface: c("--surface"), ink: c("--ink"), soft: c("--ink-soft"),
-      line: c("--line"), accent: c("--accent"), accentInk: c("--accent-ink"), accent2: c("--accent2") }));
-  }
+  tellTheme();
+  if (window.Pull) { Pull.shut(); Pull.dress(); }
+}
+/* the browser screen is native: tell it the theme's colours (and the browser's layout); dark: a video is open (the strip under it) */
+function tellTheme(dark) {
+  if (!A || !A.setBrowserTheme) return;
+  const cs = getComputedStyle(document.documentElement), c = (v) => cs.getPropertyValue(v).trim();
+  A.setBrowserTheme(JSON.stringify({ theme: document.documentElement.dataset.theme, layout: S.blayout, second: "split", bg: c("--bg"), surface: c("--surface"), ink: c("--ink"), soft: c("--ink-soft"),
+      line: c("--line"), accent: c("--accent"), accentInk: c("--accent-ink"), accent2: c("--accent2"), dark: !!dark }));
 }
 /* the orange tab (tabs hidden): see-through, and dragged up or down out of the way; its height is kept (S.nubY, a
    fraction of the screen) and the browser's copy of it sits at the same height */
@@ -459,7 +485,7 @@ window.Native.media = (cmd) => {
 window.Native.nubMoved = (f) => { S.nubY = Math.max(0.06, Math.min(0.94, Number(f) || 0.5)); placeNub(); saveState(); };
 (() => {
   let y0 = null, f0 = 0, moved = false;
-  document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#navNub")) return; y0 = e.clientY; f0 = S.nubY || 0.5; moved = false; }, true);
+  document.addEventListener("pointerdown", (e) => { if (S.nav === "folders" || !e.target.closest("#navNub")) return; y0 = e.clientY; f0 = S.nubY || 0.5; moved = false; }, true);
   document.addEventListener("pointermove", (e) => {
     if (y0 === null) return;
     if (!moved && Math.abs(e.clientY - y0) < 8) return;
@@ -473,6 +499,7 @@ window.Native.nubMoved = (f) => { S.nubY = Math.max(0.06, Math.min(0.94, Number(
 })();
 /* full screen: the tabs tuck away; the nub on the right edge (or a swipe in from it) brings them back */
 function tabsOff(off) {
+  if (window.Pull && Pull.on()) return off ? Pull.shut() : Pull.open();
   setTimeout(placeBrowser, 320);           // (the browser gets the room the tabs leave, or gives it back)
   S.tabsOff = off;
   document.body.classList.remove("nav-open");
@@ -481,16 +508,12 @@ function tabsOff(off) {
 }
 (() => {
   let x0 = null;
-  document.addEventListener("touchstart", (e) => { const x = e.touches[0].clientX; x0 = S.tabsOff && x > innerWidth - 24 ? x : null; }, { passive: true });
+  document.addEventListener("touchstart", (e) => { const x = e.touches[0].clientX; x0 = S.nav !== "folders" && S.tabsOff && x > innerWidth - 24 ? x : null; }, { passive: true });
   document.addEventListener("touchmove", (e) => { if (x0 !== null && x0 - e.touches[0].clientX > 40) { x0 = null; tabsOff(false); } }, { passive: true });
 })();
 /* the two ways to get around (Settings → Look) */
-/* the browser's layout (🧭 on the Browser tab), like the computer's: where its controls live. Two calm ones, two wild ones */
-const BLAYOUTS = [["standard", "Standard", "The bar along the top"], ["bottom", "Bottom bar", "The bar at the bottom, by your thumb"], ["rail", "Side rail", "Controls down the side"],
-  ["orb", "Orb", "No bar: an orb fans out the controls"], ["tv", "TV set", "Websites on a retro telly, knobs and all"]];
-/* the Browser tab's start page (🧭 Layout → Start page), like the computer's */
-const BHOMES = [["dash", "Dashboard", "Clock, search and your bookmarks"]];        // (the only start page now)
-const NAVS = [["folders", "Index cards", "Divider tabs down the right edge, like a card file"], ["drawer", "Side drawer", "A ☰ button opens a big menu from the left"]];
+const BLAYOUTS = ["standard", "bottom"];         // (the bar of a page opened in Mail; the Browser tab draws its own)
+const NAVS = [["folders", "Pull-out tabs", "A small tab on the right edge: pull it for the index cards and your apps"], ["drawer", "Side drawer", "A ☰ button opens a big menu from the left"]];
 const JSTYLES = [["list", "Clean list", "Covers in rows, grouped by month"], ["notebook", "Notebook", "Lined paper, a red margin, handwriting"],
   ["timeline", "Timeline", "A line down the page; each finish is a stop on it"], ["wall", "Cover wall", "A wall of covers with status ribbons and scores"],
   ["tickets", "Ticket stubs", "Tickets and slips; your score punched in"]];
@@ -571,19 +594,22 @@ const Ann = {
 };
 
 /* papers and news articles keep their Finished / Up next marks on their own pages, but aren't part of the journal
-   (its Log, its Now page or the year's count) */
+   (its Log or the year's count) */
 function inJournal(l) {
   const k = l.item_kind || (l.item_id && S.items[l.item_id] && S.items[l.item_id].kind);
   return k !== "article" && l.kind !== "writing";       // (the old writing notebook: its entries are jots now)
 }
 /* ---------------------------------------------------------------- sync */
 let syncP = null;
+/* every script is in once the last one is (comfort.js): Android and the iPhone version load them in different ways, so the
+   page's own "loaded" says different things on each. Gives up waiting after 10 s */
+const allIn = () => new Promise((ok) => { const t0 = Date.now(), look = () => (window.Comfort || Date.now() - t0 > 10000 ? ok() : setTimeout(look, 25)); look(); });
 function sync(force) {
   if (!S.conn.token) { paintPill(); return Promise.resolve(); }
   if (syncP) return syncP;
   S.syncing = true; paintPill();
   syncP = (async () => {
-    await (document.readyState === "loading" ? new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true })) : 0);
+    await allIn();
     // (the scripts after this one are in by now; and nothing below can fail before syncP is set, which would leave it stuck)
     try {
       let made = {};
@@ -591,13 +617,26 @@ function sync(force) {
       if (S.ops.length || S.jops.length || Ann.queue.length) {
         const sending = S.ops.slice(), jsending = S.jops.slice(), asending = Ann.flying = Ann.queue.slice();
         let r;
-        try { r = await api("POST", "/sync/push", { ops: sending, jops: jsending, aops: asending, now: now() }); } finally { Ann.flying = []; }
+        try {
+          // (progress first, by itself: the computer's journal follows it, and would undo a status picked after it, "On hold" say)
+          let r0 = null;
+          if (sending.length && jsending.length) { r0 = await api("POST", "/sync/push", { ops: sending, jops: [], aops: [], now: now() }); S.ops = S.ops.filter((o) => !sending.includes(o)); saveOps(); }
+          // (the computer has just stamped those rows itself: a status picked in the last ten minutes for one of them is the newer)
+          const rows = new Set(r0 ? sending.map((o) => S.items[o.id] && Journal.rowOf(S.items[o.id])).filter(Boolean).map((l) => String(l.id)) : []);
+          // (one change per row: the computer stamps a row when it applies the first, and would take the second for an older one)
+          const rowKey = (o) => String(o.log_id ?? "c:" + o.log_cid), one = [], at = {};
+          for (const o of jsending) { const k = o.op === "log" ? rowKey(o) : ""; if (k && at[k]) Object.assign(at[k], { fields: { ...at[k].fields, ...o.fields }, ts: Math.max(at[k].ts, o.ts) }); else { const c = { ...o }; if (k) at[k] = c; one.push(c); } }
+          const jout = one.map((o) => (o.op === "log" && now() - o.ts < 600 && rows.has(String(o.log_id ?? "c:" + o.log_cid)) ? { ...o, ts: now() + 1 } : o));
+          r = await api("POST", "/sync/push", { ops: r0 ? [] : sending, jops: jout, aops: asending, now: now() });
+          if (r0) r.kept_ours = (r.kept_ours || 0) + (r0.kept_ours || 0);
+        } finally { Ann.flying = []; }
         made = r.made || {};
         // some of ours were older than the computer's (made before this device last heard from it): fetch its newer
         // ones back, or this device would keep showing its old place
         if (r.kept_ours && sending.length && r.now) since = Math.min(since, Math.min(...sending.map((o) => o.ts)) + (r.now - now()) - 5);
         S.ops = S.ops.filter((o) => !sending.includes(o));
         S.jops = S.jops.filter((o) => !jsending.includes(o));
+        for (const o of S.jops) if (o.op === "log" && jsending.some((x) => x.op === "log" && (x.log_id ?? x.log_cid) === (o.log_id ?? o.log_cid))) o.ts = Math.max(o.ts, now());      // (made while those were on their way)
         Ann.queue = Ann.queue.filter((o) => !asending.includes(o));
         Ann.made(r.made_anns);
         saveOps();
@@ -614,7 +653,9 @@ function sync(force) {
       S.lastSync = now();
       saveState();
       setTimeout(checkExpiring, 1500);
+      Eink.set();
       await fetchSent(d.queue || []);
+      Later.run().then(() => window.Keep && Keep.run());
       refreshCopies();
       setTimeout(backfillTracks, 3000);
       // the catalogue and the News fetched ahead, a little after a sync (at most every half hour), so they open at once
@@ -661,7 +702,7 @@ function merge(d, made = {}) {
   for (const a of d.annotations || []) S.anns[a.id] = a;
   for (const x of d.deleted || []) {
     // a Broadcast Desk video the computer has removed (its time was up) leaves the phone too
-    if (x.kind === "item" && S.items[x.ref_id] && (S.items[x.ref_id].kind === "broadcast" || (typeof AnimeTab !== "undefined" && AnimeTab.managed(x.ref_id))) && A && S.files[fileName(S.items[x.ref_id])]) { try { removeFile(S.items[x.ref_id]); } catch (e) {} }
+    if (x.kind === "item" && S.items[x.ref_id] && (S.items[x.ref_id].kind === "broadcast" || (typeof AnimeTab !== "undefined" && AnimeTab.managed(x.ref_id))) && A && (S.files[fileName(S.items[x.ref_id])] || extraFiles(x.ref_id).length)) { try { removeFile(S.items[x.ref_id]); } catch (e) {} }
     if (x.kind === "item") delete S.items[x.ref_id];
     if (x.kind === "annotation") delete S.anns[x.ref_id];
   }
@@ -673,6 +714,7 @@ function merge(d, made = {}) {
   S.since = d.now;
   if (d.profiles) Prof.fromServer(d.profiles, d.profile);
   Jots.merge(d);
+  if (d.profile != null && !!(S.noStream || {})[d.profile] !== !!d.no_stream) { S.noStream = { ...(S.noStream || {}), [d.profile]: !!d.no_stream }; saveState(); }
   if (d.bulletin_period && d.bulletin_period !== S.bulletinPeriod) { S.bulletinPeriod = d.bulletin_period; saveState(); }
   if (d.bulletin && d.bulletin.week) Bulletin.fromServer(d.bulletin);
   // this profile's website time limits follow it: the computer's list is the one (the first time, this phone's goes up)
@@ -714,13 +756,29 @@ async function backfillTracks() {
     }
   } finally { tracksBusy = false; }
 }
+// E-reader mode: videos never come by themselves (what's sent from the computer goes to every device). Get still works.
+const Eink = {
+  video: (it) => !!it && (it.kind === "tv" || it.kind === "movie" || /^(mp4|mkv|webm|mov|m4v|avi|ts)$/i.test(it.file_type || "")),
+  no: (it) => !!S.eink && Eink.video(it),
+  // switched on (or the first start with it on): the videos on their way or waiting are stopped
+  set() {
+    if (!S.eink) { if (S.einkSet) { S.einkSet = false; saveState(); } return; }
+    if (S.einkSet || !A) return;
+    S.einkSet = true;
+    const l = Later.list().filter(Eink.video);
+    for (const it of l) { Later.drop(it.id); removeFile(it); }
+    saveState(); if (!l.length) return;
+    paintDownloads();
+    toast(l.length === 1 ? `“${l[0].title}” was on its way here. E-reader mode stopped it.` : `${l.length} videos were on their way here. E-reader mode stopped them.`, () => l.forEach((it) => getFile(it, true)));
+  },
+};
 // files the computer sent ("Send to phone"): fetch them, then tell it they arrived
 async function fetchSent(queue) {
   const arrived = [];
   for (const id of queue) {
     const it = S.items[id];
     if (!it) { arrived.push(id); continue; }
-    if (onPhone(it)) { arrived.push(id); continue; }
+    if (onPhone(it) || (Eink.no(it) && !S.downloads[id])) { arrived.push(id); continue; }      // (an e-reader leaves the videos to the other devices)
     if (!S.downloads[id] && S.autoGet) await getFile(it, true);
   }
   if (arrived.length) api("POST", "/sync/sent", { ids: arrived }).catch(() => {});
@@ -732,7 +790,17 @@ const fileName = (it) => `${it.id}.${(it.file_type || "bin").toLowerCase()}`;
 const onPhone = (it) => !!S.files[fileName(it)] && !S.downloads[it.id];
 /* a paper's reading copy is one of its versions, not a book of its own */
 const isCopy = (it) => String(it?.source || "").startsWith("reading-copy:");
-const copyOf = (it) => it && !isCopy(it) ? Object.values(S.items).find((x) => x.source === `reading-copy:${it.id}` && x.has_file) : null;
+// (which item is a copy of which, worked out once for everything asked in one go: Home asks about every item)
+let copyIx = null;
+function copies() {
+  if (!copyIx) {
+    copyIx = new Map();
+    for (const x of Object.values(S.items)) if (x.has_file && isCopy(x)) { const k = String(x.source).slice(13); if (!copyIx.has(k)) copyIx.set(k, x); }
+    queueMicrotask(() => { copyIx = null; });
+  }
+  return copyIx;
+}
+const copyOf = (it) => it && !isCopy(it) ? copies().get(String(it.id)) || null : null;
 const hereAny = (it) => onPhone(it) || !!(copyOf(it) && onPhone(copyOf(it)));
 function whichVersion(it, verb, ok) {
   const c = copyOf(it);
@@ -743,12 +811,91 @@ function whichVersion(it, verb, ok) {
     [...opts.map(([l, x], i) => [l, x, i ? "" : "primary"]), ["Cancel", null]]);
 }
 function readHere(it) { return whichVersion(it, "Read", onPhone).then((v) => v && Reader.start(v)); }
-function refreshFiles() { if (A) try { S.files = JSON.parse(A.files()); } catch (e) {} }
+function refreshFiles() { if (A) try { S.files = JSON.parse(A.files()); for (const n of Gone.names) delete S.files[n]; } catch (e) {} }
+/* taken off the phone: out of sight at once, really deleted when the Undo has gone (or the app is left) */
+const Gone = {
+  names: new Set(), t: null,
+  take(list, say) {
+    this.commit();
+    for (const it of list) {
+      if (S.downloads[it.id]) removeFile(it);
+      for (const n of [fileName(it), ...extraFiles(it.id)]) this.names.add(n);
+      if (window.Keep) Keep.skip(it);
+    }
+    refreshFiles();
+    const back = S.sheetId;
+    toast(say || (list.length === 1 ? "Taken off the phone" : `${list.length} taken off the phone`), () => { this.names.clear(); clearTimeout(this.t); refreshFiles(); list.forEach((it) => window.Keep && Keep.unskip(it)); if (!$("#sheet").hidden && back != null && !$("#itForm")) openSheet(back); else render(); });
+    this.t = setTimeout(() => this.commit(), 7500);
+  },
+  commit() { clearTimeout(this.t); if (!this.names.size) return; for (const n of this.names) A.deleteFile(n); this.names.clear(); refreshFiles(); },
+};
+/* files asked for that can't come yet: the computer is off, it's Wi-Fi only and there's none, or it failed. Kept (S.want)
+   and tried again at every sync: item id -> {why, any (mobile data is fine), n (times it failed)} */
+const Later = {
+  free: new Set(), busy: false,
+  q() { return (S.want ||= {}); },
+  only: () => !!S.wifiOnly && !!(A && A.wifiOnly),
+  cell() { try { return A.network() === "cellular"; } catch (e) { return false; } },
+  any(id) { return this.free.has(Number(id)) || !!(this.q()[id] || {}).any; },
+  blocked(id) { return this.only() && this.cell() && !this.any(id); },
+  add(it, why) { const o = this.q()[it.id] || {}; this.q()[it.id] = { at: o.at || now(), any: o.any, n: (o.n || 0) + (why === "failed" ? 1 : 0), why }; saveState(); paintDownloads(); },
+  drop(id) { if (this.q()[id]) { delete this.q()[id]; saveState(); } },
+  // held: with the phone's downloader, but it's waiting for Wi-Fi
+  held(id) { const st = S.dlState[S.downloads[id]]; return !!S.downloads[id] && this.blocked(id) && !!st && st.state !== "running"; },
+  say(id) {
+    const w = this.q()[id];
+    if (this.held(id) || (w && w.why === "wifi")) return "Waiting for Wi-Fi";
+    return !w ? "" : w.why === "offline" ? "Waiting for your computer" : "Didn't finish";
+  },
+  acts(id) {
+    const w = this.q()[id], held = this.held(id) || (w && w.why === "wifi");
+    if (!w && !held) return "";
+    return `<span class="dl-acts">${held ? `<button class="btn sm" data-later-any="${id}">Get it now anyway</button>` : `<button class="btn sm" data-later-try="${id}">↻ ${w.why === "failed" ? "Retry" : "Try now"}</button>`}<button class="btn sm" data-later-x="${id}">Cancel</button></span>`;
+  },
+  list() { return [...new Set([...Object.keys(S.downloads), ...Object.keys(this.q())])].map((id) => S.items[id]).filter(Boolean); },
+  async run() {
+    if (this.busy || !A) return;
+    this.busy = true;
+    try {
+      for (const [id, w] of Object.entries(this.q())) {
+        const it = S.items[id];
+        if (!it || !it.has_file || onPhone(it) || S.downloads[id]) { this.drop(id); continue; }
+        if (this.blocked(id) || (w.why === "failed" && w.n >= 3)) continue;        // (failed three times: only when you say so)
+        await getFile(it, true);
+        if ((this.q()[id] || {}).why === "offline") break;
+      }
+    } finally { this.busy = false; paintDownloads(); }
+  },
+  async anyway(id) {
+    const it = S.items[id]; if (!it) return;
+    this.free.add(Number(id));
+    if (S.downloads[id]) { A.cancelDownload(S.downloads[id]); delete S.downloads[id]; }       // (asked for as Wi-Fi only: ask again)
+    await getFile(it);
+  },
+};
+const dlRow = (it) => `<div class="dl-item">${row(it)}${Later.acts(it.id)}</div>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-later-any],[data-later-try],[data-later-x]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = b.dataset.laterAny || b.dataset.laterTry || b.dataset.laterX, it = S.items[id], again = () => { paintDownloads(); if (!$("#sheet").hidden && S.sheetId != null) openSheet(S.sheetId); else if (["home", "library"].includes(S.tab)) render(); };
+  if (b.dataset.laterX) { Later.drop(id); if (it) removeFile(it); if (it && window.Keep) Keep.skip(it); return again(); }
+  b.disabled = true;
+  (b.dataset.laterAny ? Later.anyway(id) : getFile(it)).then(again);
+}, true);
 async function getFile(it, quiet) {
   if (!A || !it.has_file) return;
   if (it.file_size && A.freeSpace() < it.file_size + 50e6) return toast("Not enough space on the phone for this file.");
+  if (Later.blocked(it.id)) { Later.add(it, "wifi"); if (!quiet) toast(`“${it.title}” will come when you're on Wi-Fi.`); return; }
+  Gone.commit();
+  if (Later.any(it.id)) { Later.free.add(Number(it.id)); if (A.anyway) A.anyway(fileName(it)); }
   const r = await bridge("download", it.id, fileName(it), it.title || fileName(it));
-  if (r.status !== 200) { if (!quiet) toast(r.text || "Couldn't start the download."); return; }
+  if (r.status !== 200) {
+    const off = !r.status && /reach/i.test(r.text || "Can't reach");
+    Later.add(it, off ? "offline" : "failed");
+    if (!quiet) toast(off ? `Your computer can't be reached. “${it.title}” will come when it's back.` : r.text || "Couldn't start the download. It's kept in the list to try again.");
+    return;
+  }
+  Later.drop(it.id);
   S.downloads[it.id] = Number(r.text);
   saveState();
   if (!quiet) toast(`Getting “${it.title}” from your computer…`);
@@ -758,7 +905,7 @@ async function getFile(it, quiet) {
 /* a video's subtitles (as WebVTT), its chapters (for "Skip intro") and its other audio languages, kept on the phone
    with it so they're all there offline. The phone's player plays a file's first audio track only, so each other
    language comes as an audio file of its own (<id>.a<n>.<ext>), played in step with the muted picture. */
-const extraFiles = (id) => Object.keys(S.files).filter((n) => n.startsWith(id + ".a") && /^\d+\.a\d+\.\w+$/.test(n));
+const extraFiles = (id) => Object.keys(S.files).filter((n) => (n.startsWith(id + ".a") && /^\d+\.a\d+\.\w+$/.test(n)) || (n.startsWith(`ab${id}-`) && (S.items[id] || {}).kind === "broadcast"));      // (and a feed video's sound: listen.js)
 async function getTracks(it) {
   const info = await api("GET", `/sync/item/${it.id}/tracks`);
   const subs = [];
@@ -767,10 +914,11 @@ async function getTracks(it) {
   }
   const audio = info.audio || [];
   store(`subs-${it.id}.json`, { v: 2, audio, subs, chapters: info.chapters || [], unsupported: (info.subtitles || []).filter((x) => !x.supported).length });
-  if (!A || !A.downloadPath) return;
+  if (!A || !A.downloadPath || WEB) return;
   for (const a of audio.slice(1)) {
     const name = `${it.id}.a${a.n}${a.ext || ".webm"}`;
     if (S.xdl[name] || S.files[name]) continue;        // (already here, or on its way)
+    if (Later.free.has(Number(it.id)) && A.anyway) A.anyway(name);
     // (FetchService: resumable, and it waits out the computer's "getting it ready" answers by itself)
     const r = await bridge("downloadPath", `/sync/item/${it.id}/audiotrack/${a.n}`, name, `${it.title || "Video"} · ${a.label} audio`);
     if (r.status === 200) { S.xdl[name] = Number(r.text); saveState(); }
@@ -826,7 +974,8 @@ async function getFiles(list) {
   const size = list.reduce((n, x) => n + (x.file_size || 0), 0);
   if (A && list.length > 1 && size && A.freeSpace() < size + 50e6) return toast(`Not enough space on the phone for all ${list.length} (${fmtSize(size)}).`);
   for (const x of list) await getFile(x, list.length > 1);
-  if (list.length > 1) toast(`Getting ${list.length} from your computer…`);
+  const wait = list.filter((x) => Later.q()[x.id]);
+  if (list.length > 1) toast(wait.length ? `${wait.length} of ${list.length} will come ${wait[0].id in Later.q() && Later.q()[wait[0].id].why === "wifi" ? "when you're on Wi-Fi" : "when your computer can be reached"}` : `Getting ${list.length} from your computer…`);
 }
 function removeFile(it) {
   if (S.downloads[it.id]) { A.cancelDownload(S.downloads[it.id]); delete S.downloads[it.id]; saveState(); }
@@ -847,9 +996,11 @@ function watchDownloads() {
     if (!st || st.state === "done") {
       delete S.downloads[itemId];
       if (st) finished.push(Number(itemId));
+      else { saveState(); refreshFiles(); const it = S.items[itemId]; if (it && !S.files[fileName(it)]) Later.add(it, "failed"); }      // (the phone's downloader lost it)
     } else if (st.state === "failed") {
-      delete S.downloads[itemId];
-      toast(`Download of “${(S.items[itemId] || {}).title || "a file"}” failed.`);
+      delete S.downloads[itemId]; saveState();
+      if (S.items[itemId]) Later.add(S.items[itemId], "failed");
+      if ((Later.q()[itemId] || {}).n < 2) toast(`“${(S.items[itemId] || {}).title || "A file"}” didn't finish downloading. It's kept in the list to try again.`);
     }
   }
   for (const [name, dl] of Object.entries(S.xdl)) {
@@ -861,8 +1012,11 @@ function watchDownloads() {
     api("POST", "/sync/sent", { ids: finished }).catch(() => {});
     toast(finished.length === 1 ? `“${(S.items[finished[0]] || {}).title}” is on your phone` : `${finished.length} files are on your phone`);
   }
+  // (Home and the "on this phone" lists show it as here)
+  if (finished.length && !Reader.open && $("#sheet").hidden && ((S.tab === "home" && W.tab === "phone") || (S.tab === "library" && Library.here))) render();
+  if (finished.length && Pages.onSeason()) Pages.redraw();
   paintDownloads();
-  if (Object.keys(S.downloads).length || Object.keys(S.xdl).length) dlTimer = setTimeout(watchDownloads, 1000);
+  if (Object.keys(S.downloads).length || Object.keys(S.xdl).length) dlTimer = setTimeout(watchDownloads, Object.keys(S.downloads).some((id) => !Later.held(id)) ? 1000 : 4000);
 }
 
 /* ---------------------------------------------------------------- what's what */
@@ -935,11 +1089,12 @@ function row(it) {
   const p = pct(it);
   return `<button class="row" data-item="${it.id}">${cover(it, false)}<span class="t"><b>${esc(it.title || "Untitled")}</b><small>${esc(byline(it))}</small>
     ${p > 1 ? `<span class="p"><i style="width:${p}%"></i></span>` : ""}</span>
-    ${dl ? `<span class="badge dl">${dl.total > 0 ? Math.round(100 * dl.done / dl.total) + "%" : "…"}</span>` : onPhone(it) ? `<span class="badge">On phone</span>` : ""}</button>`;
+    ${dl ? `<span class="badge dl">${Later.held(it.id) ? "Wi-Fi" : dl.total > 0 ? Math.round(100 * dl.done / dl.total) + "%" : "…"}</span>` : onPhone(it) ? `<span class="badge">On phone</span>` : Later.q()[it.id] ? `<span class="badge wait">${Later.say(it.id)}</span>` : ""}</button>`;
 }
 
 /* ---------------------------------------------------------------- screens */
 function setTab(t) {
+  if (t === "phone") { Library.show("list", "here"); t = "library"; }      // (what's on the phone is a page of My list)
   // the Newsstand: the News and the catalogue share one tab (the masthead's last word swaps them); it opens on the one you had
   // (three pages: the catalogue → the Gazette → the Broadcast Desk → the catalogue)
   if (t === "press") t = ["news", "broadcast"].includes(S.press) ? S.press : "catalogue";
@@ -948,13 +1103,14 @@ function setTab(t) {
   if (t !== "mail" && A && A.widgetsHide) A.widgetsHide();       // (the Mail tab's widgets are put out of sight)
   if (window.Find) Find.close(true);
   if (t !== "browser") streamIt.from = null;
+  if (t === "settings" && S.tab !== "settings") S.setFrom = S.tab;
   S.tab = t; S.limit = 60;
   // a sheet left open (a News story, an item) would sit over the tabs and the browser: another tab closes it
   if (!$("#sheet").hidden) { $("#sheet").hidden = true; Journal.close(); }
   const navT = t === "news" || t === "catalogue" || t === "broadcast" ? "press" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === navT));
   const ic = $(`#tabs [data-tab="${navT}"] b`);
-  if (ic) $("#navNubIc").textContent = ic.textContent;     // the open tab's icon on the nub, so you know where you are
+  $("#navNubIc").innerHTML = ic ? ic.innerHTML : "⚙"; if (window.Pull) { Pull.shut(); Pull.dress(); }     // the open tab's icon on the nub, so you know where you are
   render();
   $("#view").scrollTop = 0;
 }
@@ -967,6 +1123,7 @@ function render() {
   const items = Object.values(S.items).filter((i) => !isCopy(i) && i.kind !== "broadcast");      // (the Broadcast Desk's videos: only on its page)
   if (S.tab === "apps" && window.AddOns) return AddOns.render(v);      // (your apps open whether or not a computer is paired)
   if (S.tab === "mail" && window.MailTab) return MailTab.render(v);       // (so does your mail)
+  if (S.tab === "work" && S.conn.token) return Projects.render(v);
   if (!S.conn.token && S.tab !== "settings") {
     v.innerHTML = `<div class="empty"><h2>Welcome</h2><p>This app shows the library on your computer: your books, manga, comics, articles, music, TV and films, where you are in each one, and anything you've sent to your phone.</p>
       <button class="btn primary" data-go="settings">Pair with your computer</button></div>`;
@@ -980,7 +1137,6 @@ function render() {
   if (S.tab === "news") return NewsTab.render(v);
   if (S.tab === "broadcast") return BroadcastTab.render(v);
   if (S.tab === "mail" && window.MailTab) return MailTab.render(v);
-  if (S.tab === "phone") return renderPhone(v, items);
   return renderSettings(v);
 }
 
@@ -995,23 +1151,21 @@ const browserPage = () => { try { const o = A && !WEB && A.browserOpen && A.brow
 function browserRect() {
   let top = 0, right = innerWidth;
   if (document.documentElement.dataset.nav === "drawer") top = Math.round($(".top").getBoundingClientRect().bottom);     // (☰ stays reachable)
-  else if (!S.tabsOff) right = Math.round($("#tabs").getBoundingClientRect().left) || innerWidth;
   const cut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cut")) || 0;      // (the camera hole)
   // tabs hidden: the page has the whole width, and the orange tab floats over it (drawn by the phone, at the same height)
-  const nub = !!S.tabsOff;
+  const nub = window.Pull && Pull.on() || (document.documentElement.dataset.nav === "drawer" && !!S.tabsOff);
   const bar = $("#jxBar");      // (the music bar, below the page: its controls stay in reach)
   const bottom = bar ? Math.round(bar.getBoundingClientRect().top) - 6 : innerHeight;
   return { x: 0, y: top, w: right, h: bottom - top, cut, nub, nubY: S.nubY || 0.5 };
 }
 function placeBrowser() {
   if (S.tab === "mail" && window.MailTab) return MailTab.place();      // (the Mail tab's browser sits in the same room)
-  const o = browserPage();
-  if (!o || !(o.url || o.alive)) return;
-  if (S.tab !== "browser" || !A || !A.browserShow || document.body.classList.contains("nav-open") || Reader.open || (window.Find && Find.on)) { document.documentElement.classList.remove("bw-on"); return A && A.browserHide && A.browserHide(); }
-  document.documentElement.classList.add("bw-on");       // (the app behind the page rests: smoother video)
-  A.browserShow(JSON.stringify(browserRect()));
+  if (WEB || !A || !A.browserShow || !window.BrowserTab) return;
+  const on = S.tab === "browser" && BrowserTab.onPage() && !document.body.classList.contains("nav-open") && !(window.Pull && Pull.covers()) && !Reader.open && !(window.Find && Find.on);
+  document.documentElement.classList.toggle("bw-on", on);       // (the app behind the page rests: smoother video)
+  if (on) A.browserShow(JSON.stringify(BrowserTab.rect())); else A.browserHide();
 }
-addEventListener("resize", () => { if (S.tab === "browser" && browserPage()) placeBrowser(); });
+addEventListener("resize", () => { if (S.tab === "browser") placeBrowser(); });
 window.Native.browserClosed = () => { if (S.tab === "browser") render(); };
 /* the profile's bookmarks, as the computer has them; ☆ pressed here while it couldn't be reached is sent now */
 /* the profile's website time limits, sent to the computer (so they follow the profile to its other phones) */
@@ -1027,60 +1181,7 @@ function syncBookmarks(list) {
   A.setBookmarks(JSON.stringify([...list, ...waiting]));
   for (const b of waiting) api("POST", "/sync/bookmarks", { url: b.url, title: b.title || "" }).then((d) => A.setBookmarks(JSON.stringify(d.items || []))).catch(() => {});
 }
-function renderBrowser(v) {
-  const open = browserPage();
-  if (open && (open.url || open.alive)) { v.innerHTML = `<div class="bw-hole" id="bwHole"></div>`; return requestAnimationFrame(placeBrowser); }
-  if (A && A.browserHide) A.browserHide();
-  document.documentElement.classList.remove("bw-on");
-  const h = history().reverse();
-  const words = S.bq.toLowerCase().split(/\s+/).filter(Boolean);
-  const list = h.filter((x) => words.every((w) => (x.url + " " + (x.title || "")).toLowerCase().includes(w)));
-  // your bookmarks (☆ in the browser, here or on the computer) are the start page's sites
-  let bms = []; try { bms = JSON.parse(A ? A.bookmarks() : "[]"); } catch (e) {}
-  const sites = bms.map((b) => { let s = b.site; try { s = s || new URL(b.url).hostname.replace(/^www\./, ""); } catch (e) {} return { url: b.url, title: b.title || s, site: s || "?", id: b.id }; });
-  if (!renderBrowser.fetched && S.conn.token) {        // the computer's list is the real one: fetch it once per visit
-    renderBrowser.fetched = true;
-    api("GET", "/sync/bookmarks").then((d) => { A.setBookmarks(JSON.stringify(d.items || [])); if (S.tab === "browser") render(); }).catch(() => {});
-  }
-  let html = "", cur = "";
-  for (const x of list.slice(0, S.limit)) {
-    const d = new Date(x.t * 1000).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-    if (d !== cur) { html += `${cur ? "</div>" : ""}<h3 class="j-month">${esc(d)}</h3><div class="list">`; cur = d; }
-    html += `<button class="row b-row" data-go-url="${esc(x.url)}"><span class="t"><b>${esc(x.title || x.url)}</b><small>${esc(x.url)}</small></span><small class="hint">${new Date(x.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small><span class="b-del" data-hdel="${esc(x.url)}" data-ht="${x.t}" role="button" aria-label="Remove from history">✕</span></button>`;
-  }
-  if (cur) html += "</div>";
-  const last = h[0], H = "dash";
-  const day = esc(new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }));
-  const form = (place = "Search, or type an address") => `<form class="bw-search" id="bForm"><span class="bw-mag">⌕</span><input id="bAddr" type="search" placeholder="${esc(place)}" autocomplete="off"></form>`;
-  const btns = `<div class="bw-btns"><button class="bw-go" form="bForm"><span class="bd">⌕</span>Search</button><button class="bw-wiki" id="bWiki" type="button"><span class="bd">W</span>Wikipedia</button>
-        ${last ? `<button class="bw-again" type="button" data-go-url="${esc(last.url)}" aria-label="Reopen the last page"><span>↺</span></button>` : ""}</div>`;
-  const letter = (s) => esc(s.site[0].toUpperCase());
-  // the start page: a big clock and the search, where you left off, then your bookmarks
-  const host = (s) => esc(s.site.replace(/^www\./, ""));
-  const start = `<section class="hm-dash"><div class="hm-clock">${esc(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</div><div class="bw-day">${day}</div>${form()}${btns}
-        ${last ? `<button class="hm-resume" type="button" data-go-url="${esc(last.url)}"><small>Pick up where you left off</small><b>${esc(last.title || last.url)}</b></button>` : ""}</section>
-      ${sites.length ? `<h3 class="hm-h">Bookmarks <small>${sites.length}</small></h3><div class="hm-dial">${sites.map((s) => `<button class="hm-key" data-go-url="${esc(s.url)}"><i>${letter(s)}</i><span><b>${esc(s.title || s.site)}</b><small>${host(s)}</small></span><span class="bw-unpin" data-unpin="${esc(s.url)}" role="button" aria-label="Remove bookmark">✕</span></button>`).join("")}</div>` : ""}`;
-  // the page you left open in the browser (‹ Library or Back keeps it): one tap goes back to it
-  v.innerHTML = `<div class="bw-page home-${H}"><div class="bw-top"><button class="btn sm bw-stylebtn" id="bStyle" type="button">🧭 Layout</button></div>
-    <div class="bw-stylepick" id="bStylePick" ${S.bPick ? "" : "hidden"}>${WEB ? "" : "<h4>Browser controls</h4>"}${WEB ? "" : BLAYOUTS.map(([k, n, d]) => `<button class="bw-bpick ${S.blayout === k ? "on" : ""}" data-blpick="${k}"><i class="lo lo-${k}"><b></b></i><b>${n}</b><small>${d}</small></button>`).join("")}
-      ${WEB ? "" : `<h4>A second page</h4>${[["split", "⧉", "Split", "Two pages, one above the other"], ["swap", "⇄", "Swap", "One page at a time: the button swaps to the other"]].map(([k, g, n, d]) => `<button class="bw-bpick ${(S.bsecond === "swap" ? "swap" : "split") === k ? "on" : ""}" data-bspick="${k}"><i class="so">${g}</i><b>${n}</b><small>${d}</small></button>`).join("")}`}</div>
-    ${start}
-    <button class="btn bw-histbtn" id="bHist" type="button">🕘 History</button>
-    ${sites.length ? "" : `<p class="bw-nobm">No bookmarks yet. Press ☆ on the browser's bar while you're on a page (here or on your computer) and it shows up here.</p>`}
-    <p class="hint">${WEB ? "Pages open in Safari (with its own passwords, Reader view and content blockers). Pages you open from here are listed in History." : `Ads and pop-ups blocked. ${S.bsecond === "swap" ? "⇄ on the browser's bar opens a second page and swaps between the two (✕ closes the one you're on)." : "⧉ on the browser's bar splits it in two."} Saved passwords: Settings → Passwords.`}</p>
-    <div class="bw-sheet${S.bOpen ? " open" : ""}" id="bSheet">
-      <div class="bw-sheet-head"><b>History</b><button class="btn sm" id="bHistClose" type="button" aria-label="Close history">✕</button></div>
-      <div class="bw-sheet-body">
-        <div class="searchrow"><input id="bq" type="search" placeholder="Search history" value="${esc(S.bq)}"><button class="btn" id="bClear">Clear…</button></div>
-        <div class="chips" id="bClearPick" ${S.bSites ? "" : "hidden"}><button data-bclear="hour">Last hour</button><button data-bclear="today">Today</button><button data-bclear="all">All history</button>
-          ${WEB ? "" : `<button data-bclear="sites" class="${S.bSites ? "on" : ""}">A website…</button><button data-bclear="cookies">🍪 Cookies &amp; site data</button>`}</div>
-        ${S.bSites ? sitesHtml(h) : `${html || `<p class="empty">${S.bq ? "Nothing matches." : "Pages you visit show up here."}</p>`}
-        ${list.length > S.limit ? `<button class="btn more" id="more">Show more</button>` : ""}`}
-      </div></div>
-    <div class="bw-shade${S.bOpen ? " on" : ""}" id="bShade"></div></div>`;
-  historySheet();
-  $("#bStyle").onclick = () => { S.bPick = !S.bPick; $("#bStylePick").hidden = !S.bPick; };
-}
+const renderBrowser = (v) => BrowserTab.render(v);         // browser.js
 /* passwords: import a CSV export (Java reads, encrypts and stores it, then answers at Native.pwImported) */
 window.Native.pwImported = (r) => {
   if (!r) return;
@@ -1090,7 +1191,7 @@ window.Native.pwImported = (r) => {
 };
 document.addEventListener("click", (e) => {
   if (e.target.closest?.("#pwImport")) return A && A.importPasswords();
-  if (e.target.closest?.("#pwClear")) { if (confirm("Remove all the passwords saved on this phone? Your computer's aren't touched.")) { A.clearPasswords(); toast("Passwords removed"); render(); } return; }
+  if (e.target.closest?.("#pwClear")) return void askYes("Remove all the passwords saved on this phone?", "Your computer's aren't touched.", "Remove them").then((y) => { if (y) { A.clearPasswords(); toast("Passwords removed"); render(); } });
   const un = e.target.closest?.("[data-unpin]");
   if (un) {        // a bookmark's ✕: off this phone's list now, and off the computer's
     e.stopImmediatePropagation();
@@ -1099,22 +1200,7 @@ document.addEventListener("click", (e) => {
     api("POST", "/sync/bookmarks", { url, remove: true }).then((d) => A.setBookmarks(JSON.stringify(d.items || []))).catch(() => {});
     return render();
   }
-  const hp = e.target.closest?.("[data-bhpick]");
-  if (hp) { S.bhome = hp.dataset.bhpick; S.bPick = false; saveState(); return render(); }
-  const sp = e.target.closest?.("[data-bspick]");
-  if (sp) { S.bsecond = sp.dataset.bspick; S.bPick = false; toast(S.bsecond === "swap" ? "⇄ on the browser's bar now swaps between two pages" : "⧉ on the browser's bar now splits it in two"); saveState(); applyTheme(); return render(); }
-  const b = e.target.closest?.("[data-blpick]");
-  if (!b) return;
-  S.blayout = b.dataset.blpick; S.bPick = false;
-  toast("The browser will open in this layout");
-  saveState(); applyTheme(); render();
 });
-/* history opens from its button as a sheet over the Browser tab; ✕ or a tap outside it puts it away */
-function historySheet() {
-  const set = (open) => { S.bOpen = open; $("#bSheet").classList.toggle("open", open); $("#bShade").classList.toggle("on", open); };
-  $("#bShade").onclick = $("#bHistClose").onclick = () => set(false);
-  $("#bHist").onclick = () => set(true);
-}
 /* privacy: the websites in your history, each one forgotten in one go (its pages, its cookies, what it stored) */
 const siteOf = (u) => { try { const h = new URL(u).hostname.replace(/^www\./, ""); if (/^[\d.]+$|^\[|^localhost$/.test(h)) return h; const p = h.split("."); return p.length > 2 && p[p.length - 1].length === 2 && /^(co|com|net|org|ac|or|ne|go)$/.test(p[p.length - 2]) ? p.slice(-3).join(".") : p.slice(-2).join("."); } catch (e) { return ""; } };
 function sitesHtml(h) {
@@ -1125,8 +1211,8 @@ function sitesHtml(h) {
     .map(([s, o]) => `<div class="row b-site"><span class="t"><b>${esc(s)}</b><small>${o.n} page${o.n === 1 ? "" : "s"} · last ${esc(ago(o.last))}</small></span><button class="btn sm danger" data-forget="${esc(s)}" type="button">Forget</button></div>`).join("");
   return `<p class="hint">Forgetting a website takes its pages off your history and deletes its cookies and what it stored on the phone (you'll be signed out of it).</p><div class="list">${rows || `<p class="empty">No websites in your history.</p>`}</div>`;
 }
-function forgetSite(site) {
-  if (!confirm(`Forget ${site}? Its pages come off your history, and its cookies and saved data are deleted (you'll be signed out of it).`)) return;
+async function forgetSite(site) {
+  if (!await askYes(`Forget ${site}?`, "Its pages come off your history, and its cookies and saved data are deleted (you'll be signed out of it).", "Forget it")) return;
   const all = history(), hosts = [...new Set(all.filter((x) => siteOf(x.url) === site).map((x) => { try { return new URL(x.url).hostname; } catch (e) { return ""; } }).filter(Boolean))];
   A.setBrowserHistory(JSON.stringify(all.filter((x) => siteOf(x.url) !== site)));
   if (A.forgetSite) A.forgetSite(site, JSON.stringify(hosts));
@@ -1143,10 +1229,10 @@ document.addEventListener("click", (e) => {
   }
   const f = e.target.closest?.("[data-forget]"); if (f) { e.stopImmediatePropagation(); return forgetSite(f.dataset.forget); }
 }, true);
-function clearHistory(which) {
+async function clearHistory(which) {
   if (which === "sites") { S.bSites = !S.bSites; return render(); }
   if (which === "cookies") {
-    if (!confirm("Delete every website's cookies and saved data on this phone? You'll be signed out of websites. Your history and bookmarks stay.")) return;
+    if (!await askYes("Delete every website's cookies and saved data on this phone?", "You'll be signed out of websites. Your history and bookmarks stay.", "Delete them")) return;
     A.clearSiteData(JSON.stringify([...new Set(history().map((x) => { try { return new URL(x.url).hostname; } catch (e) { return ""; } }).filter(Boolean))]));
     return toast("Cookies and site data deleted");
   }
@@ -1155,12 +1241,11 @@ function clearHistory(which) {
   render();
   toast(which === "all" ? "All history cleared" : "History cleared");
 }
-/* Home: two pages, swapped with the ⇄ button in the corner: what's on this phone (the wheel), and The Bulletin */
+/* Home: two pages, named at the top (a sideways swipe turns them too): what's on this phone, and The Bulletin */
 function renderHome(v, items) {
   if (!W.tabs[W.tab]) W.tab = "phone";
-  const coming = Object.keys(S.downloads).map((id) => S.items[id]).filter(Boolean);
-  const coming2 = coming.length ? `<section class="sec"><h2>Coming from your computer</h2><div class="list" id="dlList">${coming.map(row).join("")}</div></section>` : "";
-  if (W.tab === "bulletin") { v.innerHTML = `${uploadsHtml()}${Bulletin.html()}${swapHtml()}`; return Bulletin.after(); }
+  const coming = Later.list();
+  if (W.tab === "bulletin") { v.innerHTML = `${swapHtml()}${uploadsHtml()}${Bulletin.html()}`; return Bulletin.after(); }
   // what's on the phone, the things you're in the middle of first, then the newest arrivals
   const here0 = items.filter((i) => hereAny(i) && i.kind !== "music");
   // a show's episodes are one card: the one you're watching (else the next one not watched); W.eps counts the rest
@@ -1185,26 +1270,12 @@ function renderHome(v, items) {
   here.sort((a, b) => key(b)[0] - key(a)[0] || key(b)[1] - key(a)[1]);
   W.list = here.slice(0, 80);
   W.sel = Math.min(W.sel, Math.max(0, W.list.length - 1));
-  const thumb = (it) => it.has_cover ? `<img alt="" src="/cover/${it.id}?v=${esc(it.cover_v || 0)}" onerror="this.remove()">` : `<i style="--c:${colorFor(it)}">${esc(W.title(it)[0])}</i>`;
-  v.innerHTML = `${uploadsHtml()}${coming2}
-    <div class="ss" id="ss">
-      <div class="ss-bg" id="ssBg"></div>
-      ${window.AddOns ? AddOns.dock() : ""}
-      <section class="ss-info" id="ssInfo"></section>
-      <div class="ss-stage"><div class="ss-wheel" id="ssWheel">${W.list.map((it, i) => {
-        const [st, label] = W.status(it), p = pct(it);
-        return `<button class="ss-card ${isGift(it) ? "wrapped" : ""}" data-ss="${i}" data-gift-card="${it.id}"><span class="ss-th">${thumb(it)}</span>
-          <span class="ss-t"><b>${esc(W.title(it))}</b><small>${esc(it.kind === "tv" ? `S${it.season || 1} · E${it.episode ?? "?"}${W.eps[it.id] && W.eps[it.id].n > 1 ? ` · ${W.eps[it.id].n} episodes here` : ""}` : byline(it))}</small>
-          <em class="ss-st st-${st}">${label}</em></span>
-          ${p > 1 && p < 100 ? `<span class="ss-prog"><i style="width:${p}%"></i></span>` : ""}</button>`;
-      }).join("")}
-        ${W.list.length ? "" : `<p class="ss-empty">Nothing on this phone yet. Open something in the Library and tap “⬇ Get from computer”.</p>`}</div></div>
-    </div>${swapHtml()}`;
+  /* (your apps are in the corner fan: js/pull.js) the chosen one big, the others under it (tap one to bring it up) */
+  v.innerHTML = `${swapHtml()}${uploadsHtml()}<div class="hm"><section class="hm-r">${W.list.length ? `<div class="hm-one" id="hmOne"></div><div class="hm-strip" id="hmStrip"></div>`
+    : `<p class="hm-none">Nothing on this phone yet. Open something in the Library and tap “Get from computer”.</p>`}<button class="hm-way" id="hmWay" type="button" data-hm-way ${coming.length ? "" : "hidden"}>${W.way(coming)}</button></section></div>`;
   W.place();
 }
 
-/* Home: the computer's TV & Movies wheel, on the phone. Cards fan out down the left; swipe up and down to turn it, tap a
-   card to pick it, tap it again to open it. */
 const W = {
   sel: 0, list: [], tab: "bulletin",            // (the app opens on the Bulletin)
   tabs: { phone: "On this phone", bulletin: "The Bulletin" },
@@ -1224,53 +1295,39 @@ const W = {
     if (j === "reading" || p > 0) return ["now", "Reading"];
     return ["new", it.kind === "article" ? "Unread" : "Not started"];
   },
+  way(l) {       // what's still coming from the computer, in one line
+    if (!l.length) return "";
+    const d = S.dlState[S.downloads[l[0].id]], pc = d && d.total > 0 ? Math.round(100 * d.done / d.total) : 0, why = !S.downloads[l[0].id];
+    return `<span aria-hidden="true">⬇</span><span>${l.length > 1 ? `${l.length} things are on their way` : `${esc(W.title(l[0]))} ${why ? "is waiting to come" : "is on its way"}`}</span>${l.length === 1 && pc ? `<b>${pc}%</b>` : ""}`;
+  },
+  line(it) {
+    const p = pct(it), n = this.eps[it.id] && this.eps[it.id].n, what = it.kind === "tv" ? `Season ${it.season || 1}, episode ${it.episode ?? "?"}` : [this.kindName(it), byline(it)].filter(Boolean).join(", ");
+    return [what, p > 1 && p < 98 ? p + "%" : "", n > 1 ? `${n} episodes here` : ""].filter(Boolean).join(" · ");
+  },
+  eps: {},
   place() {
-    $$("#ssWheel .ss-card").forEach((c, i) => {
-      const d = i - this.sel, a = Math.abs(d);
-      c.classList.toggle("on", d === 0);
-      c.style.display = a > 7 ? "none" : "";
-      // like the computer's wheel: the chosen card sticks out, the others lean back the further away they are
-      c.style.transform = `translate(${d === 0 ? 8 : -4 - Math.min(a, 5) * 6}px, calc(${d} * (var(--ss-h) + 8px) - 50%))`;
-      c.style.opacity = a > 5 ? 0 : 1 - Math.max(0, a - 3) * 0.25;
-      c.style.zIndex = 20 - a;
-    });
-    const it = this.list[this.sel], info = $("#ssInfo"), bg = $("#ssBg");
-    if (!info) return;
-    if (!it) { info.innerHTML = ""; bg.style.backgroundImage = "none"; return; }
-    bg.style.backgroundImage = it.has_cover ? `url(/cover/${it.id}?v=${it.cover_v || 0})` : "none";
-    bg.style.setProperty("--c", colorFor(it));
-    const [st, label] = this.status(it), p = pct(it);
-    info.innerHTML = `${presentHTML(it)}<span class="ss-cov" data-item="${it.id}">${cover(it, false)}<em class="ss-stamp st-${st}">${label}</em></span>
-      <span class="ss-meta"><small class="ss-kind">${esc(this.kindName(it))}</small><b>${esc(this.title(it))}</b>
-        <small>${esc(it.kind === "tv" ? `Season ${it.season || 1}, episode ${it.episode ?? "?"}` : byline(it))}</small>
-        <span class="ss-bar"><i style="width:${p}%"></i></span><small>${label}${p > 1 && p < 100 ? ` · ${p}%` : ""} · ${this.sel + 1} of ${this.list.length}</small>
-        ${it.summary ? `<span class="ss-syn">${esc(it.summary)}</span>` : ""}</span>`;
+    const it = this.list[this.sel], one = $("#hmOne"), strip = $("#hmStrip"); if (!it || !one) return;
+    const st = this.status(it)[0], p = pct(it), bare = (x) => `<i class="hm-bare" style="--c:${colorFor(x)}"><b>${esc(this.title(x))}</b></i>`, img = (x) => bare(x) + (x.has_cover ? `<img alt="" loading="lazy" src="/cover/${x.id}?v=${esc(x.cover_v || 0)}" onerror="this.remove()">` : "");
+    one.innerHTML = `<div class="hm-big" data-hm-open role="button" tabindex="0" aria-label="${esc((st === "new" ? "Start " : "Open ") + this.title(it))}">${img(it)}<span class="hm-cap"><b>${esc(this.title(it))}</b><small>${esc(this.line(it))}</small>${it.summary ? `<span>${esc(it.summary)}</span>` : ""}</span>${p > 1 && p < 98 ? `<em class="hm-bar"><i style="width:${p}%"></i></em>` : ""}${presentHTML(it)}</div>
+      <div class="hm-go"><button class="btn primary" data-hm-open type="button">${st === "now" ? "Go on" : st === "done" ? "Open it again" : "Start"}</button><button class="btn" data-item="${it.id}" type="button" aria-label="Its page: details, notes, take it off the phone">⋯</button></div>`;
+    const at = strip.scrollLeft;
+    strip.innerHTML = this.list.map((x, i) => (i === this.sel ? "" : `<button class="hm-c ${isGift(x) ? "wrapped" : ""}" data-ss="${i}" data-gift-card="${x.id}" type="button" aria-label="Show ${esc(this.title(x))}">${isGift(x) ? "" : img(x)}${pct(x) > 1 && pct(x) < 98 ? `<em class="hm-bar"><i style="width:${pct(x)}%"></i></em>` : ""}</button>`)).join("");
+    strip.hidden = this.list.length < 2; strip.scrollLeft = at;
   },
   move(n) { const s = Math.max(0, Math.min(this.list.length - 1, this.sel + n)); if (s !== this.sel) { this.sel = s; this.place(); } },
   open() { const it = this.list[this.sel]; if (!it) return; if (hereAny(it)) readHere(it); else openSheet(it.id); },
 };
-(() => {   // swiping the wheel: every 40px of drag is one card
-  let y0 = null, moved = false;
-  document.addEventListener("touchstart", (e) => { if (e.target.closest("#ssWheel")) { y0 = e.touches[0].clientY; moved = false; } }, { passive: true });
-  document.addEventListener("touchmove", (e) => {
-    if (y0 === null) return;
-    e.preventDefault();
-    const dy = e.touches[0].clientY - y0;
-    const n = Math.trunc(dy / 40);
-    if (n) { W.move(-n); y0 += n * 40; moved = true; }
-  }, { passive: false });
-  document.addEventListener("touchend", () => { y0 = null; setTimeout(() => (moved = false), 50); });
-  document.addEventListener("click", (e) => {
-    if (moved && e.target.closest("#ssWheel")) { e.stopImmediatePropagation(); e.preventDefault(); }
-  }, true);
+(() => {   // a swipe up or down on the big cover brings the next one or the one before
+  let y0 = null, x0 = 0;
+  document.addEventListener("touchstart", (e) => { y0 = null; if (e.touches.length === 1 && e.target.closest(".hm-big")) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; } }, { passive: true });
+  document.addEventListener("touchmove", (e) => { if (y0 !== null && Math.abs(e.touches[0].clientY - y0) > Math.abs(e.touches[0].clientX - x0)) e.preventDefault(); }, { passive: false });
+  document.addEventListener("touchend", (e) => { if (y0 === null) return; const t = e.changedTouches[0], dy = t.clientY - y0, dx = t.clientX - x0; y0 = null; if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.3) W.move(dy < 0 ? 1 : -1); }, { passive: true });
+  document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".hm-big")) { e.preventDefault(); W.open(); } });
 })();
-/* the swap button, in the same corner on both home pages: it says where it goes next */
+/* the two pages of Home, by name, at the top of both */
 function swapHtml() {
-  const next = W.tab === "bulletin" ? "phone" : "bulletin";
-  // two page tabs at the top of Home, the open one lit (a sideways swipe on Home turns the page too)
-  // a switch in the corner: both pages' pictures, the knob slides to the one you're on (a sideways swipe works too)
-  const anim = W.swapAnim ? " anim" : ""; W.swapAnim = false;
-  return `<button class="hw-sw at-${W.tab === "bulletin" ? "b" : "p"}${anim}" data-hw-tab="${next}" type="button" role="switch" aria-checked="${W.tab === "bulletin"}" aria-label="On this phone or The Bulletin: now ${esc(W.tabs[W.tab])}"><span class="hw-sw-knob" aria-hidden="true"></span><span class="hw-sw-ic">📱</span><span class="hw-sw-ic">📰</span></button>`;
+  const b = (k, n) => `<button data-hw-tab="${k}" type="button" role="tab" aria-selected="${W.tab === k}">${n}</button>`;
+  return `<div class="hm-sw" role="tablist">${b("phone", `On this ${WEB ? "device" : "phone"}`)}${b("bulletin", "Bulletin")}</div>`;
 }
 
 /* Home → The Bulletin, the computer's weekly magazine on the phone: this week's challenge as the cover story (finish
@@ -1355,22 +1412,19 @@ const Bulletin = (() => {
         <div class="btm-title"><b>BABEL</b><span><i>Issue ${issue}</i><i>${esc(when)}</i></span></div>
         ${ch ? `<div class="btm-burst">${ch.ok ? "DONE!" : ch.finish ? `${ch.p}%<small>there</small>` : ch.start ? "NEW!" : "AGAIN?"}</div>
         <div class="btm-hero" data-item="${ch.it.id}">${cover(ch.it, false)}${ch.ok ? `<span class="bt-stamp">✓<b>Done!</b></span>` : ""}</div>
-        <div class="btm-lines"><small>${ch.finish ? `THIS ${word().toUpperCase()}'S CHALLENGE` : ch.start ? "THE DEBUT ISSUE" : "THE REVISIT ISSUE"}</small><em>${head(ch)}</em><h2>${esc(W.title(ch.it))}</h2>
+        <div class="btm-lines"><small>${ch.finish ? `This ${word()}’s challenge` : ch.start ? "Something new" : "Worth another look"}</small><em>${head(ch)}</em><h2 class="${W.title(ch.it).length > 60 ? "xl" : W.title(ch.it).length > 32 || /\S{11}/.test(W.title(ch.it)) ? "lg" : ""}">${esc(W.title(ch.it))}</h2>
           <p class="btm-by">${esc(by(ch.it))}</p><p class="btm-hook">${esc(hook(ch))}</p>
-          ${ch.finish && !ch.ok ? `<div class="btm-meter"><i style="width:${ch.p}%"></i></div>` : ""}
-          <div class="btns">${go(ch)}<button class="btn" data-bt-reroll>Pick another</button></div></div>`
+          </div>${ch.finish && !ch.ok ? `<div class="btm-meter"><i style="width:${ch.p}%"></i></div>` : ""}<div class="btns btm-foot">${go(ch)}<button class="btn" data-bt-reroll>Pick another</button></div>`
         : `<div class="btm-lines"><em>COMING SOON</em><h2>Your next obsession</h2><p class="btm-hook">Start something and next ${word()}'s challenge will be to finish it.</p></div>`}
         <div class="btm-barcode"><i></i><span>0 ${String(issue).padStart(5, "0")} 42</span></div></section>
-      <figure class="btm-potd" id="btPotd" hidden></figure>
-      <section class="btm-sec btm-hot"><header><small>FROM THE CATALOGUE</small><h3>Hot Off the Press</h3><p>This week's most talked-about finds you don't own yet</p></header>
-        <div id="btNew" class="btm-ranks"><p class="hint">${S.conn.token ? "Stopping the presses…" : "Pair with your computer to see the catalogue's picks."}</p></div></section>
+      <div class="bf-pair"><figure class="btm-potd" id="btPotd" hidden></figure><section class="btm-sec btm-qotd" id="btQuote" hidden></section></div>
+      <section class="btm-sec btm-wire"><header><h3>Breaking News</h3><button class="btm-refresh" data-bt-wire-refresh aria-label="Refresh the news">↻</button></header>
+        <div id="btWorld" class="bf-tiles"><p class="hint">Warming up the wire…</p></div></section>
+      <section class="btm-sec btm-hot"><header><h3>Hot Off the Press</h3></header>
+        <div id="btNew" class="bf-ranks"><p class="hint">${S.conn.token ? "Stopping the presses…" : "Pair with your computer to see the catalogue's picks."}</p></div></section>
       <section class="btm-sec btm-tfa" id="btTfa" hidden></section>
-      <section class="btm-sec btm-qotd" id="btQuote" hidden></section>
-      <section class="btm-sec btm-wire"><header><small>THE WIRE · WORLD</small><h3>Breaking News</h3><p>The latest from BBC, Al Jazeera, NPR and the Guardian</p>
-        <button class="btm-refresh" data-bt-wire-refresh aria-label="Refresh the news">↻</button></header>
-        <div id="btWorld" class="btm-wires"><p class="hint">Warming up the wire…</p></div></section>
-      <section class="btm-sec btm-labs"><header><small>PRESS RELEASES · SCIENCE</small><h3>From the Labs</h3><p>Fresh from NASA, ESA, NIH, MIT, Harvard and Cambridge</p></header>
-        <div id="btLabs" class="btm-wires"><p class="hint">Opening the lab doors…</p></div></section>
+      <section class="btm-sec btm-labs"><header><h3>From the Labs</h3></header>
+        <div id="btLabs" class="bf-tiles"><p class="hint">Opening the lab doors…</p></div></section>
     </div>`;
   }
   function after() { paintPicks(); paintPotd(); paintWires(); }
@@ -1385,27 +1439,25 @@ const Bulletin = (() => {
       if (w || labs) { wires = { world: (w && w.items || []).slice(0, 7), labs: (labs && labs.items || []).slice().sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, 5) }; wiresAt = now(); }
     }
     const age = (t) => { const s = now() - t; return s < 3600 ? Math.max(1, Math.round(s / 60)) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
-    const list = (key, hot) => (wires && wires[key] || []).map((s, i) => `<button class="btm-wire-row${s.image ? "" : " noimg"}" data-bt-story="${key}:${i}">
-        <span class="btm-wtext"><span class="btm-wmeta">${s.date && now() - s.date < WIRE_NEW ? `<em class="btm-hot-tag">${hot}</em>` : ""}<small>${esc(s.source || "")}${s.date ? " · " + age(s.date) : ""}</small></span>
-        <b>${esc(s.title)}</b></span>${s.image ? `<span class="btm-wpic"><img loading="lazy" alt="" src="${esc(s.image)}" onerror="this.parentNode.remove()"></span>` : ""}</button>`).join("");
+    // the first is the lead, wide; the rest in twos (an odd last one is wide again)
+    const list = (key, hot) => (wires && wires[key] || []).map((s, i, all) => `<button class="bf-tile ${i && !(i === all.length - 1 && i % 2) ? "" : "wide"} ${i ? "" : "lead"} ${s.image ? "" : "noimg"}" data-bt-story="${key}:${i}">${s.image ? `<img loading="lazy" alt="" src="${esc(s.image)}" onerror="this.parentNode.classList.add('noimg');this.remove()">` : ""}
+        <span class="bf-t"><small>${s.date && now() - s.date < WIRE_NEW ? `<em class="btm-hot-tag">${hot}</em>` : ""}<span>${esc(s.source || "")}${s.date ? ", " + age(s.date).replace(" ago", "") : ""}</span></small><b>${esc(s.title)}</b></span></button>`).join("");
     const fill = (id, key, hot, none) => { const b = $(id); if (b) b.innerHTML = list(key, hot) || `<p class="hint">${none}</p>`; };
-    fill("#btWorld", "world", "BREAKING", "The wire is quiet: the newsrooms couldn't be reached right now.");
-    fill("#btLabs", "labs", "JUST IN", "The labs couldn't be reached right now.");
+    fill("#btWorld", "world", "Breaking", "The wire is quiet: the newsrooms couldn't be reached right now.");
+    fill("#btLabs", "labs", "Just in", "The labs couldn't be reached right now.");
   }
   async function paintPotd() {
     if (potd === undefined) { potd = null; try { potd = await api("GET", "/sync/potd"); } catch (e) { potd = undefined; } }
     // Wikipedia's featured article and Wikiquote's quote of the day
     const a = potd && potd.article, tf = $("#btTfa");
     if (a && tf) {
-      tf.innerHTML = `<header><small>FROM THE ENCYCLOPEDIA</small><h3>Today's Article</h3><p>Wikipedia's featured article of the day</p></header>
-        <article class="btm-tfa-page">${a.img ? `<img src="${esc(a.img)}" alt="" onerror="this.remove()">` : ""}<h4>${esc(a.title)}</h4>${a.about ? `<em>${esc(a.about)}</em>` : ""}
-          <p>${esc(a.text)}</p><button class="btn" data-go-url="${esc(a.page)}">Read the whole article →</button></article>`;
+      tf.innerHTML = `<button class="bf-art" data-go-url="${esc(a.page)}">${a.img ? `<span class="bf-artpic"><img src="${esc(a.img)}" alt="" onerror="this.parentNode.remove()"></span>` : ""}<span class="bf-artt"><small>Today's article</small><b>${esc(a.title)}</b><span>${esc(a.text)}</span></span></button>`;
       tf.hidden = false;
     }
     const q = potd && potd.quote, qb = $("#btQuote");
     if (q && qb) {
-      qb.innerHTML = `<header><small>WORDS TO LIVE BY</small><h3>Quote of the Day</h3></header>
-        <blockquote class="btm-q"><p>${esc(q.text)}</p><cite data-go-url="${esc(q.page)}">— ${esc(q.by)}</cite></blockquote>`;
+      qb.innerHTML = `<blockquote class="btm-q"><p>${esc(q.text)}</p><cite data-go-url="${esc(q.page)}">${esc(q.by)}</cite></blockquote>`;
+      qb.closest(".bf-pair").classList.toggle("long", q.text.length > 85 || q.text.split(/\s+/).some((w) => w.length > 12));
       qb.hidden = false;
     }
     const box = $("#btPotd");
@@ -1413,8 +1465,8 @@ const Bulletin = (() => {
     const img = new Image();
     img.onload = () => {
       if (!box.isConnected) return;
-      box.innerHTML = `<span class="btm-potd-tag">PHOTO OF THE DAY</span><img src="${esc(potd.img)}" alt="">
-        <figcaption><b>${esc(potd.desc || potd.title)}</b><small>${esc([potd.artist && "📷 " + potd.artist, potd.license].filter(Boolean).join(" · "))} · Wikimedia Commons</small></figcaption>`;
+      box.innerHTML = `<span class="btm-potd-tag">Photo of the day</span><img src="${esc(potd.img)}" alt="">
+        <figcaption><b>${esc(potd.desc || potd.title)}</b><small>${esc([potd.artist, potd.license, "Wikimedia Commons"].filter(Boolean).join(", "))}</small></figcaption>`;
       box.dataset.goUrl = potd.page || "";
       box.hidden = false;
     };
@@ -1422,6 +1474,7 @@ const Bulletin = (() => {
   }
   async function paintPicks() {
     if (!S.conn.token) return;
+    await allIn();
     if (!picks) {
       const cats = ["book", "movie", "manga", "tv", "comic"];
       const got = await Promise.all(cats.map((cat) => api("GET", `/sync/cat/promos?cat=${cat}`).then((x) => (x.items || []).map((i) => ({ ...i, cat: i.cat || cat }))).catch(() => [])));
@@ -1432,9 +1485,7 @@ const Bulletin = (() => {
     const box = $("#btNew"); if (!box) return;
     const CAT = { book: "Book", movie: "Film", manga: "Manga", tv: "TV", comic: "Comic" };
     const want = (x, i) => x.have === "wanted" ? `<span class="bt-want got">✓ On your list</span>` : `<button class="bt-want" data-bt-want="${i}">＋ Want</button>`;
-    box.innerHTML = picks && picks.length ? picks.map((x, i) => `<div class="btm-rank" data-bt-find="${i}"><span class="btm-num">${i + 1}</span>
-        <span class="btm-pcov"><img loading="lazy" alt="" src="${esc(Catalogue.coverSrc(x))}" onerror="this.remove()"></span>
-        <span class="btm-rinfo"><small>${esc((CAT[x.cat] || "").toUpperCase())}</small><b>${esc(x.title)}</b><span>${esc([(x.authors || [])[0], x.year].filter(Boolean).join(" · "))}</span>${want(x, i)}</span></div>`).join("")
+    box.innerHTML = picks && picks.length ? picks.map((x, i) => `<div class="bf-rank" data-bt-find="${i}"><span class="btm-pcov"><i>${esc(x.title)}</i><img loading="lazy" alt="${esc(x.title)}, ${esc(CAT[x.cat] || "")}" src="${esc(Catalogue.coverSrc(x))}" onerror="this.remove()"></span><span class="btm-num">${i + 1}</span>${want(x, i)}</div>`).join("")
       : `<p class="hint">The catalogue couldn't be reached right now.</p>`;
   }
   document.addEventListener("click", (e) => {
@@ -1610,56 +1661,7 @@ function libList() {
   else groups.sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   return groups;
 }
-function renderLibrary(v) {
-  if (!LIB.kinds[S.area]) S.area = "books";
-  const area = S.area, tabs = LIB.tabs[area] || [], gopts = LIB.groups[area];
-  if (!gopts.some(([k]) => k === S.groupBy)) S.groupBy = (S.groupByArea || {})[area] || gopts[0][0];
-  if (!LIB.sorts.some(([k]) => k === S.sort)) S.sort = "added";
-  if (S.kind !== "all" && !tabs.some(([k]) => k === S.kind)) S.kind = "all";
-  const groups = libList();
-  // a series is one card in the deck (the next one to read on top); tapping it shows all its volumes
-  const flat = [], labels = [], stacks = {};
-  for (const [name, items] of groups) {
-    for (let i = 0; i < items.length;) {
-      const it = items[i], k = inSeries(it) ? seriesKey(it.series) : "";
-      let j = i + 1;
-      if (k) while (j < items.length && inSeries(items[j]) && seriesKey(items[j].series) === k) j++;
-      const run = items.slice(i, j);
-      if (run.length > 1) {
-        const top = run.find((x) => W.status(x)[0] !== "done") || run[0];
-        stacks[top.id] = { k, n: run.length, ids: run.map((x) => x.id) };
-        flat.push(top); labels.push(name);
-      } else { flat.push(it); labels.push(name); }
-      i = j;
-    }
-  }
-  Deck.stacks = stacks;      // (read by the deck's cards)
-  const lay = area === "music" || !flat.length ? null : LibLayouts.html(flat, labels, stacks);      // (null: the fan deck)
-  const opt = (list, cur) => list.map(([k, l]) => `<option value="${esc(k)}" ${String(cur) === String(k) ? "selected" : ""}>${esc(l)}</option>`).join("");
-  const colls = [["", "Everything"], ["wish", "★ Wishlist"], ...(S.colls || []).map((c) => [c.id, c.name])];
-  // one compact header: the four shelves as tabs; search with the filters, the layout switch and "send to computer"
-  // beside it; the kinds under it; group / sort / collection fold away behind ⚙ (a dot on it when one isn't the usual)
-  const AREA_IC = { books: "📚", articles: "📰", music: "🎵", video: "🎬" };
-  const custom = S.sort !== "added" || !!S.coll;
-  const summary = [gopts.find(([k]) => k === S.groupBy)?.[1], LIB.sorts.find(([k]) => k === S.sort)?.[1], S.coll ? (colls.find(([k]) => String(k) === String(S.coll)) || [, ""])[1] : ""].filter(Boolean).join(" · ");
-  v.innerHTML = `${uploadsHtml()}<div class="lh">
-    <nav class="lh-areas">${LIB.areas.map(([k, l]) => `<button data-area="${k}" class="${area === k ? "on" : ""}"><i>${AREA_IC[k] || "•"}</i><span>${esc(l)}</span></button>`).join("")}</nav>
-    <div class="lh-bar"><label class="lh-search"><i aria-hidden="true">⌕</i><input id="q" type="search" placeholder="Search" aria-label="${esc(LIB.placeholder[area])}" value="${esc(S.q)}"></label>
-      <button class="lh-ico ${S.libFilt ? "on" : ""} ${custom ? "dot" : ""}" id="libFilt" type="button" aria-label="Group, sort and collection">⚙</button>
-      ${area === "music" ? "" : LibLayouts.compass()}
-      <button class="lh-ico" id="sendPc" type="button" aria-label="Send files to your computer">⬆</button></div>
-    ${tabs.length ? `<div class="chips lib-kinds lh-kinds"><button data-kind="all" class="${S.kind === "all" ? "on" : ""}">All</button>${tabs.map(([k, l]) => `<button data-kind="${k}" class="${S.kind === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
-    <div class="lh-filters" ${S.libFilt ? "" : "hidden"}><div class="lib-ctl">
-      <label><span>Group</span><select id="libGroup">${opt(gopts, S.groupBy)}</select></label>
-      <label><span>Sort</span><select id="sort">${opt(LIB.sorts, S.sort)}</select></label>
-      <label><span>Collection</span><select id="libColl">${opt(colls, S.coll || "")}</select></label>
-    </div></div>
-    ${S.libFilt ? "" : `<button class="lh-sum" id="libFiltSum" type="button">${esc(summary)}</button>`}
-    </div>
-    <div id="libBody">${area === "music" ? Jukebox.html(groups) : flat.length ? (lay ?? Deck.html(flat, labels)) : `<p class="empty">Nothing here.</p>`}</div>`;
-  if (flat.length && area !== "music" && lay == null) Deck.mount(flat.length);
-}
-function renderPhone(v, items) { return OnPhone.render(v, items); }      // (handy.js)
+function renderLibrary(v) { return Library.render(v); }      // (library.js: the drawers, and My list)
 /* anything coming from the computer: a little pill at the bottom on every tab, with how far along it is; it says
    "all here" when the last one lands and then goes away by itself. Tap it for the Phone page's list. */
 let dlPillOut = null;
@@ -1692,7 +1694,8 @@ function paintDownloads() {
   paintDlPill();
   if (typeof Jukebox !== "undefined") Jukebox.paintDl();
   const box = $("#dlList");
-  if (box) box.innerHTML = Object.keys(S.downloads).map((id) => S.items[id]).filter(Boolean).map(row).join("");
+  if (box) box.innerHTML = Later.list().map(dlRow).join("");
+  const way = $("#hmWay"), left = way ? Later.list() : []; if (way) { way.innerHTML = W.way(left); way.hidden = !left.length; }
   const sheetDl = $("#sheet [data-dlbar]");
   if (sheetDl) {
     const it = S.items[sheetDl.dataset.dlbar], st = it && S.dlState[S.downloads[it.id]];
@@ -1875,8 +1878,9 @@ function renderSettings(v) {
       <form class="prof-add" id="profAdd"><input id="profNew" maxlength="24" placeholder="A name" autocomplete="off"><button class="btn">＋ Add a profile</button></form></div>`],
     ["look", "🎨", "Look", `${S.themeChoice === "auto" && !S.eink ? "Same as the computer" : theme ? theme.name : "Theme"} · ${(NAVS.find((n) => n[0] === S.nav) || NAVS[0])[1]}`, () => `
     <div class="panel set-grp"><h3>Look</h3>
-      <label class="check"><input type="checkbox" id="einkOn" ${S.eink ? "checked" : ""}> E-reader mode <small class="hint">(for e-ink screens: switches to the E-reader theme, with no animations or shadows)</small></label>
+      <label class="check"><input type="checkbox" id="einkOn" ${S.eink ? "checked" : ""}> E-reader mode <small class="hint">(for e-ink screens: switches to the E-reader theme, with no animations or shadows, and videos don't download by themselves)</small></label>
       <div class="field"><label for="themeSel">Theme</label><select id="themeSel"><option value="auto">Same as the computer</option>${Object.entries(window.THEMES || {}).map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`).join("")}</select></div>
+      ${window.Comfort ? Comfort.look() : ""}
       <h4 class="pick-h">Getting around <small>how you switch between Home, Library, Catalogue…</small></h4>
       <div class="pick-grid">${NAVS.map(([k, n, d, zany]) => `<button class="pick ${S.nav === k ? "on" : ""} ${zany ? "zany" : ""}" data-nav-pick="${k}"><i class="pk pk-${k}"></i><b>${n}</b><small>${d}</small></button>`).join("")}</div>
       ${WEB ? "" : `<h4 class="pick-h">Big screens <small>Samsung DeX, or a tablet with a mouse</small></h4>
@@ -1890,6 +1894,9 @@ function renderSettings(v) {
       <div class="chips"><b class="chip-lbl">Challenge lasts</b>${[["week", "A week"], ["month", "A month"]].map(([k, n]) => `<button data-bperiod="${k}" class="${(S.bulletinPeriod || "week") === k ? "on" : ""}">${n}</button>`).join("")}</div>
       <p class="hint">For this profile only, here and on the computer. A month starts on the 1st, a week on Monday.</p></div>
     ${window.PageKeys ? PageKeys.panel().replace('<div class="panel" id="pkPanel">', '<div class="panel set-grp" id="pkPanel">') : ""}
+    ${WEB || !A || !A.floatOpen ? "" : `<div class="panel set-grp"><h3>Video</h3>
+      <label class="check"><input type="checkbox" id="floatOn" ${S.noFloat ? "" : "checked"}> Keep the video playing in a small window when I leave the app</label>
+      <p class="hint">Or tap ⧉ in the player any time. Make the small window big again to come back to the player.</p></div>`}
     <div class="panel set-grp"><h3>News</h3>
       <label class="check"><input type="checkbox" id="newsAlerts" ${A && A.newsAlerts && A.newsAlerts() ? "checked" : ""}> Notify me when a new event turns up in the News “Events” section</label>
       <p class="hint">${WEB ? "Works when this app is on your Home Screen (in Safari: Share → Add to Home Screen, then open it from there). The computer looks every few hours and sends the notification; tap it to share or open the event." : "The computer looks every few hours; the phone checks in about once an hour and needs to reach the computer (home Wi-Fi, or “Reach this library from anywhere”). Each notification has Share and Open."}</p></div>`],
@@ -1901,7 +1908,10 @@ function renderSettings(v) {
         ${WEB ? "" : `<p class="hint">Android doesn't let apps look through all of Downloads: pick the files there (hold one to choose several), or a folder inside it.</p>`}
         <p class="hint" id="scanState"></p>` : ""}</div>
     <div class="panel set-grp"><h3>Files</h3>
-      <label class="check"><input type="checkbox" id="autoGet" ${S.autoGet ? "checked" : ""}> Fetch files sent from the computer by itself (Wi-Fi or mobile data)</label></div>`],
+      <label class="check"><input type="checkbox" id="autoGet" ${S.autoGet ? "checked" : ""}> Fetch files sent from the computer by itself${WEB || !A || !A.wifiOnly ? " (Wi-Fi or mobile data)" : ""}</label>
+      ${S.eink ? `<p class="hint">Not videos, while E-reader mode is on. “Get” on a video still brings it here.</p>` : ""}
+      ${WEB || !A || !A.wifiOnly ? "" : `<label class="check"><input type="checkbox" id="wifiOnly" ${S.wifiOnly ? "checked" : ""}> Download on Wi-Fi only</label>
+      <p class="hint">${S.wifiOnly ? "On mobile data, files wait in the list; each has “Get it now anyway”." : "Off: files also come over mobile data."}</p>`}</div>`],
     ["browser", "🌐", "Browser", `${pwN} saved password${pwN === 1 ? "" : "s"} · ${nLim ? nLim + " time limit" + (nLim === 1 ? "" : "s") : "no time limits"}`, WEB || !A || !A.siteLimits ? null : () => `
     ${WEB || !A || !A.passwordCount ? "" : (() => { const pwN = A.passwordCount();
       return `<div class="panel set-grp"><h3>🔑 Passwords</h3>
@@ -1921,6 +1931,7 @@ function renderSettings(v) {
           <select id="limMin" style="flex:1">${[15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 60 ? "selected" : ""}>${fmt(m)}</option>`).join("")}</select>
           <button class="btn primary" data-limit-add>Add</button></div>
         <p class="hint">A day's time on a website in the browser: it counts while the site is on screen or playing, and when it runs out the site closes until midnight. These are ${esc(Prof.me().name)}'s limits: each profile has its own${Prof.server ? ", and they follow it to its other phones" : ""}.</p></div>`; })()}`],
+    ["tips", "💡", "Tips", "What you can hold, swipe and double-tap", window.Comfort ? () => Comfort.tips() : null],
     ["phone", "📱", "This phone", "Home screen, default browser, sleep screen", window.AddOns ? () => AddOns.settingsPanel().replace('<div class="panel">', '<div class="panel set-grp">') : null],
   ].filter((x) => x[4]);
   const open = SECTIONS.find((x) => x[0] === S.setPane);
@@ -1968,8 +1979,9 @@ async function pair() {
   setTab("home");
   sync(true);
 }
-function unpair() {
-  if (!confirm("Unpair from this computer? The library list is cleared from the phone; downloaded files stay until you remove them.")) return;
+async function unpair() {
+  if (!await askYes("Unpair from this computer?", "The library list is cleared from the phone; downloaded files stay until you remove them.", "Unpair")) return;
+  S.want = {};
   S.conn = { lan: "", remote: "", topic: "", token: "", pc: "" };
   S.items = {}; S.anns = {}; S.since = 0; S.lastSync = 0; S.ops = [];
   pushConn(); saveState(); saveLibrary(); saveOps();
@@ -1987,47 +1999,65 @@ function openSheet(id) {
   const more = rc && !(onPhone(it) && onPhone(rc));        // (one version here, the other still on the computer)
   const st = dl && S.dlState[dl];
   const notes = Ann.of(it.id).sort((a, b) => a.created_at - b.created_at);
-  const log = Prof.isMain() && S.log.find((l) => l.item_id === it.id || (it.kind === "tv" && l.kind === "show" && String(l.title).toLowerCase() === String(it.series || "").toLowerCase()));
+  const log = Prof.isMain() && Journal.rowOf(it);        // (an episode: its season's)
   const entries = log ? Object.values(S.journal).filter((j) => j.log_id === log.id).sort((a, b) => b.created_at - a.created_at) : [];
-  const meta = [it.year, it.genre, it.kind === "graphic" ? (it.format === "manga" ? "Manga" : "Comic") : "", it.series && it.kind !== "tv" ? `${it.series}${it.series_index ? " #" + +it.series_index : ""}` : "",
-    it.file_type ? it.file_type.toUpperCase() : "", it.file_size ? fmtSize(it.file_size) : ""].filter(Boolean).join(" · ");
-  const p = pct(it);
-  sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(it.title)}</h2></div>
-    <div class="it-head">${cover(it)}<div><h3>${esc(it.title || "Untitled")}</h3><p>${esc(byline(it))}</p><p>${esc(meta)}</p>
-      <div class="big-p"><i style="width:${p}%"></i></div><small class="hint">${it.watched ? "Finished" : p ? p + "% · " + (it.opened_at ? ago(it.opened_at) : "") : "Not started"}</small>${Prof.isMain() && S.conn.token ? `<small class="hint it-covhint">Hold the cover to change it</small>` : ""}</div></div>
-    <div class="it-body">
-      <div class="btns">
-        ${here ? `<button class="btn primary" data-open="${it.id}">▶ ${verb(it)}</button>` : ""}
-        ${dl ? `<div style="flex:1 1 100%"><div class="dlbar" data-dlbar="${dlIt.id}"><i style="width:${st && st.total > 0 ? 100 * st.done / st.total : 3}%"></i></div><small class="hint">Starting…</small></div><button class="btn sm" data-cancel="${dlIt.id}">Cancel</button>` : ""}
-        ${streamBtn(it, here ? "" : "primary")}
-        ${(!here || more) && !dl && it.has_file ? `<button class="btn ${here || canStream(it) ? "" : "primary"}" data-get="${it.id}">⬇ Get from computer${!rc && it.file_size ? " (" + fmtSize(it.file_size) + ")" : ""}</button>` : ""}
+  const p = pct(it), want = !dl && (Later.q()[it.id] ? it : rc && Later.q()[rc.id] ? rc : null), carry = p > 1 && p < 98, tv = it.kind === "tv" && !!it.series;
+  const again = !sh.hidden && sh.dataset.pg === String(it.id) && !!sh.querySelector(":scope > .ip"), y = again ? sh.scrollTop : 0;
+  // its poster on top, one main button and ✓, a season's other episodes, then where you are with it. The rest is behind ⋯, editing behind ✎
+  sh.innerHTML = `<div class="ip"><div class="ip-art">${cover(it, false)}</div><div class="sheet-bar it-bar"><button class="back" data-pg-back aria-label="Back">‹</button><h2></h2>
+      <button class="it-ic ${it.favorite ? "on" : ""}" data-fav="${it.id}" aria-label="${it.favorite ? "Take off favourites" : "Favourite"}" aria-pressed="${!!it.favorite}">${it.favorite ? "★" : "☆"}</button>
+      ${S.conn.token ? `<button class="it-ic" data-it-edit="${it.id}" aria-label="Edit the details">✎</button>` : ""}<button class="it-ic" data-it-more="${it.id}" aria-label="More">⋯</button></div>
+    <div class="ip-in"><div class="ip-t"><h1>${esc(tv ? Pages.epName(it) : it.title || "Untitled")}</h1>${tv ? `<button data-pg-show="${it.id}"><span>${esc(`${Pages.plain(it) || it.episode == null ? "" : `Episode ${it.episode} · `}${it.series}, ${Pages.seasonName(it.season ?? 1).toLowerCase().replace(" ", "\u00a0")}`)}</span>${Pages.I.next}</button>` : `<p>${esc([byline(it), it.genre].filter(Boolean).join(" · "))}</p>`}</div>
+      <div class="ip-main">
+        ${here ? `<button class="btn primary" data-open="${it.id}">▶ ${verb(it)}${carry ? ` <small>from ${p}%</small>` : ""}</button>` : ""}
+        ${dl ? `<div style="flex:1 1 100%"><div class="dlbar" data-dlbar="${dlIt.id}"><i style="width:${st && st.total > 0 ? 100 * st.done / st.total : 3}%"></i></div><small class="hint">Starting…</small></div>${Later.held(dlIt.id) ? Later.acts(dlIt.id) : `<button class="btn sm" data-cancel="${dlIt.id}">Cancel</button>`}` : ""}
+        ${want ? `<div class="it-wait"><b>⏳ ${Later.say(want.id)}</b>${Later.acts(want.id)}</div>` : ""}
+        ${here ? "" : streamBtn(it, "primary")}
+        ${!here && !dl && !want && it.has_file ? `<button class="btn ${canStream(it) ? "" : "primary"}" data-get="${it.id}">⬇ Get it${!rc && it.file_size ? ` <small>${fmtSize(it.file_size)}</small>` : ""}</button>` : ""}
         ${it.audio_status === "ready" ? `<button class="btn ${here ? "" : "primary"}" data-listen-open="${it.id}">🎧 Listen${(() => { const ap = Listen.posOf(it); return ap && !ap.done && (ap.ch || ap.t > 20) ? " (carry on)" : ""; })()}</button><span data-ab-slot style="display:contents">${Listen.sheetButton(it)}</span>` : ""}
         ${!it.has_file && it.audio_status !== "ready" ? `<span class="hint">${it.wanted ? "On your wishlist." : it.physical ? "A physical copy (no file)." : "No file on the computer."}</span>` : ""}
+        ${!it.has_file ? `<button class="btn" data-wish="${it.id}">${it.wanted ? "Remove from wishlist" : "Add to wishlist"}</button>` : ""}
+        ${Pages.seenBtn(it)}
       </div>
-      <div class="btns">
-        <button class="btn sm" data-fav="${it.id}">${it.favorite ? "★ Favourite" : "☆ Favourite"}</button>
-        ${isVideo(it) ? `<button class="btn sm" data-watched="${it.id}">${it.watched ? "✓ Watched" : "Mark watched"}</button>`
-          : it.kind !== "music" ? `<button class="btn sm" data-finish="${it.id}">${p >= 100 ? "✓ Finished" : "Mark finished"}</button>` : ""}
-        ${!it.has_file ? `<button class="btn sm" data-wish="${it.id}">${it.wanted ? "Remove from wishlist" : "Add to wishlist"}</button>` : ""}
-        ${here ? `<button class="btn sm" data-with="${mine.id}">Open in another app</button><button class="btn sm danger" data-remove="${mine.id}">Remove ${rc && onPhone(it) && onPhone(rc) ? "the original " : ""}from phone</button>${rc && onPhone(it) && onPhone(rc) ? `<button class="btn sm danger" data-remove="${rc.id}">Remove the reading copy</button>` : ""}` : ""}
-        ${window.Colls ? Remote.button(it) + Colls.button(it) : ""}
-      </div>
-      ${stPick(it, log)}
+      ${Pages.strip(it)}
       ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ""}
+      ${Pages.rows(it)}
+      ${entries.length || (log && log.kind === "movie" && log.score != null) ? `<section><h3>Your review</h3>${log.kind === "movie" && log.score != null ? `<p class="hint">${+log.score}/10</p>` : ""}${entries.map((j) => `<div class="note">${esc(j.body)}</div>`).join("")}</section>` : ""}
       ${(it.authors || [])[0] && ["book", "graphic"].includes(it.kind) ? `<div class="btns"><button class="btn sm" data-ct-author="${esc(it.authors[0])}" data-ct-kind="${it.kind === "graphic" ? (it.format === "manga" ? "manga" : "comic") : "book"}">${it.kind === "graphic" ? "More from this author" : "All releases by " + esc(it.authors[0])}</button></div>` : ""}
-      <h3 style="margin-top:16px">Your review</h3>
-      ${log ? `<p class="hint">${[log.status && log.status !== "finished" ? { reading: isVideo(it) ? "Watching" : "Reading", next: "Up next", hold: "On hold", dropped: "Dropped" }[log.status] : "", log.finished ? "Finished " + log.finished : "", log.kind === "movie" && log.score != null ? `${+log.score}/10` : ""].filter(Boolean).map(esc).join(" · ")}</p>
-        ${entries.map((j) => `<div class="note">${esc(j.body)}</div>`).join("")}` : ""}
-      <div class="btns"><button class="btn sm" data-journal="${it.id}">✎ ${log ? "Open in journal" : "Write a review"}</button></div>
-      ${notes.length ? `<h3 style="margin-top:16px">Notes and highlights (${notes.length})</h3>${notes.map((a) => `<div class="note">${a.quote ? `<q>${esc(a.quote)}</q>` : ""}${esc(a.note || a.title || "")}</div>`).join("")}` : ""}
-      ${kinHtml(it)}
-      <div id="itFull"><p class="hint" style="margin-top:16px">${S.conn.token ? "Loading the full details from your computer…" : ""}</p></div>
-    </div>`;
-  sh.hidden = false;
-  sh.scrollTop = 0;
+      ${notes.length ? `<section><h3>Notes and highlights (${notes.length})</h3>${notes.map((a) => `<div class="note">${a.quote ? `<q>${esc(a.quote)}</q>` : ""}${esc(a.note || a.title || "")}</div>`).join("")}</section>` : ""}
+      ${tv ? "" : `<div>${kinHtml(it)}</div>`}
+      <div id="itFull"></div>
+    </div></div>`;
+  sh.hidden = false; sh.dataset.pg = it.id;
+  sh.scrollTop = y;
+  { const s = sh.querySelector(".ip-strip"), c = s && s.querySelector(".cur"); if (c) s.scrollLeft = c.offsetLeft - s.clientWidth / 2 + 24; }
   if (dl) watchDownloads();
   if (S.conn.token) fullDetails(it.id);
 }
+/* ⋯ on an item's page: everything used now and then */
+function itemMore(it) {
+  const d = Details[it.id] || {}, rc = copyOf(it), both = rc && onPhone(it) && onPhone(rc), mine = onPhone(it) ? it : rc && onPhone(rc) ? rc : null, b = (attr, l, cls = "") => `<button class="btn ${cls}" ${attr}>${l}</button>`;
+  const w = handyCard("im", `<h3>${esc(it.title || "Untitled")}</h3><div class="im-list">
+    ${window.Colls ? Colls.button(it).replace("btn sm", "btn") + Remote.button(it).replace("btn sm", "btn") : ""}
+    ${mine && canStream(it) ? streamBtn(it, "") : ""}
+    ${rc && mine && !both && it.has_file ? b(`data-get="${it.id}"`, "⬇ Get the other version") : ""}
+    ${mine ? b(`data-with="${mine.id}"`, "↗ Open in another app") : ""}
+    ${d.url ? b(`data-go-url="${esc(d.url)}"`, "🌐 Visit the web page") : ""}
+    ${!isVideo(it) && it.kind !== "music" && Object.keys(d.citations || {}).length ? b(`data-im-cites="${it.id}"`, "❝ Citations") : ""}
+    ${Prof.isMain() && S.conn.token ? b(`data-im-cover="${it.id}"`, "🖼 Change the cover") : ""}
+    ${d.file_type === "pdf" && d.kind !== "graphic" ? b(`data-act="reading-copy"`, rc ? "📄 Make the reading copy again" : "📄 Make a reading copy") : ""}
+    ${mine ? b(`data-remove="${mine.id}"`, both ? "Take the original off the phone" : "Take it off the phone", "danger") : ""}${both ? b(`data-remove="${rc.id}"`, "Take the reading copy off the phone", "danger") : ""}
+    <button class="btn" data-x>Close</button></div><p class="hint">${esc([it.file_type ? it.file_type.toUpperCase() : "", it.file_size ? fmtSize(it.file_size) : "", d.file_location ? "on the computer in " + d.file_location : ""].filter(Boolean).join(" · "))}</p>`);
+  w.addEventListener("click", (e) => { if (e.target.closest("button")) w.close(); });
+}
+document.addEventListener("click", (e) => {
+  const t = e.target, m = t.closest?.("[data-it-more]"); if (m) return itemMore(S.items[m.dataset.itMore]);
+  const ed = t.closest?.("[data-it-edit]"); if (ed) return editItem(Number(ed.dataset.itEdit));
+  const c = t.closest?.("[data-im-cover]"); if (c) return itemCoverPicker(S.items[c.dataset.imCover]);
+  const q = t.closest?.("[data-im-cites]"); if (q) return handyCard("im", `<h3>Citations</h3><div class="cites">${Object.entries((Details[q.dataset.imCites] || {}).citations || {}).map(([l, x]) => `<div class="cite"><b>${esc(l)}</b><span>${esc(x.text)}</span><button class="btn sm" data-copytext="${esc(x.text)}">Copy</button></div>`).join("")}</div><div class="ka-row"><button class="btn" data-x>Close</button></div>`);
+  if (t.closest?.("[data-ed-save]")) return saveEdit();
+  if (t.closest?.("[data-ed-back]")) return leaveEdit();
+});
 /* a new cover for an item: hold its cover on its page. Search posters and book covers by its title, paste a picture's
    address, or use a photo from the phone; the computer keeps it (and every device gets it on its next sync). */
 function itemCoverPicker(it) {
@@ -2091,7 +2121,7 @@ function itemCoverPicker(it) {
 }
 // hold an item's cover on its page (half a second) to choose another
 document.addEventListener("pointerdown", (e) => {
-  const c = e.target.closest?.("#sheet .it-head .cov");
+  const c = e.target.closest?.("#sheet .ip-art .cov");
   if (!c || !S.sheetId) return;
   const id = S.sheetId, x = e.clientX, y = e.clientY;
   let timer = setTimeout(() => { timer = 0; c.classList.remove("holding"); if (navigator.vibrate) navigator.vibrate(15); itemCoverPicker(S.items[id]); }, 550);
@@ -2103,15 +2133,24 @@ document.addEventListener("pointerdown", (e) => {
   };
   document.addEventListener("pointerup", stop, true); document.addEventListener("pointercancel", stop, true); document.addEventListener("pointermove", stop, true);
 });
-document.addEventListener("contextmenu", (e) => { if (e.target.closest?.("#sheet .it-head .cov")) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (e.target.closest?.("#sheet .ip-art .cov")) e.preventDefault(); });
 /* where you are with it: a row of stamps (the journal's status, the same as the computer's); tap one to set it */
-function stPick(it, log) {
-  if (!Prof.isMain() || it.kind === "music") return "";
-  const cur = log ? log.status || (log.finished ? "finished" : "") : "";
-  const name = { reading: isVideo(it) ? "Watching" : "Reading", next: "Up next", finished: isVideo(it) ? "Watched" : "Finished", hold: "On hold", dropped: "Dropped" };
-  const icon = { next: "⏭", reading: isVideo(it) ? "▶" : "📖", finished: "✓", hold: "⏸", dropped: "✕" };
-  return `<div class="st-pick" role="radiogroup" aria-label="Status">${["next", "reading", "finished", "hold", "dropped"].map((k) =>
-    `<button class="st-p st-${k}${cur === k ? " on" : ""}" role="radio" aria-checked="${cur === k}" data-stset="${k}" data-id="${it.id}"><i>${icon[k]}</i><span>${name[k]}</span></button>`).join("")}</div>`;
+// (read or watched to the end lights "Finished" at once; the computer writes it in the journal at the next sync)
+function stNow(it, log) {
+  const s = log ? log.status || (log.finished ? "finished" : "") : "";
+  return ["", "reading", "next"].includes(s) && (it.watched || pct(it) >= 98) ? "finished" : s;
+}
+/* set (or, off = true, take off) a status; gives back what undoes it */
+function markStatus(it, k, off) {
+  const l = Journal.forItem(it), was = { status: l.status || "", finished: l.finished || null }, prog = { progress: it.progress || 0, watched: it.watched ? 1 : 0, watched_at: it.watched_at || null };
+  if (off) {
+    Journal.setFields(l, { status: "", ...(k === "finished" ? { finished: null } : {}) });
+    if (k === "finished") change(it.id, isVideo(it) ? { watched: 0, progress: 0 } : { progress: 0 });
+  } else {
+    if (Journal.statusOf(l) !== k) Journal.setStatus(it, k);
+    if (k === "finished") change(it.id, isVideo(it) ? { watched: 1, watched_at: now(), progress: 1 } : { progress: 1 });
+  }
+  return () => { Journal.setFields(Journal.forItem(it), was); if (k === "finished") change(it.id, isVideo(it) ? prog : { progress: prog.progress }); };
 }
 /* "More from": the rest of its series on your shelves first; otherwise more by the same author or director */
 function kinHtml(it) {
@@ -2135,19 +2174,85 @@ const SHELF_FIELDS = { book: { kind: "book" }, manga: { kind: "graphic", format:
   paper: { kind: "article", source: "paper" }, news: { kind: "article", source: "web" }, movie: { kind: "movie" }, tv: { kind: "tv" }, music: { kind: "music" } };
 const shelfOf = (d) => d.kind === "graphic" ? (d.format === "manga" ? "manga" : "comic") : d.kind === "article" ? (isNewsStory(d) ? "news" : "paper") : d.kind;
 /* the rest of the details, as on the computer: they come from the computer (and edits go straight back to it) */
+const Details = {};              // item id -> all of it, as the computer last gave it
 async function fullDetails(id) {
   const box = $("#itFull");
   let d;
-  try { d = await api("GET", `/sync/item/${id}`); } catch (e) { if (box) box.innerHTML = `<p class="hint" style="margin-top:16px">Connect to your computer to see and edit all the details.</p>`; return; }
-  if (!box || S.sheetId !== id) return;
+  try { d = Details[id] = await api("GET", `/sync/item/${id}`); } catch (e) { return; }
+  if (!box || !box.isConnected || S.sheetId !== id) return;
+  box.innerHTML = `${(d.tags || []).length ? `<h3 style="margin-top:16px">Tags</h3><div class="chips">${d.tags.map((t) => `<span class="chip-tag">${esc(t)}</span>`).join("")}</div>` : ""}`;
+}
+/* ✎: the details as a form. Nothing changes until Save, and Save can be undone */
+const Edit = { id: null, d: null, was: null };
+function readForm() {
+  const o = {};
+  for (const el of $("#itForm").elements) {
+    if (!el.name) continue;
+    let v = el.type === "checkbox" ? el.checked : el.value;
+    if (el.name === "authors") v = v.split(/\n|;/).map((x) => x.trim()).filter(Boolean);
+    else if (el.name === "tags") v = v.split(",").map((x) => x.trim()).filter(Boolean);
+    else if (el.type === "number") v = v === "" ? null : Number(v);
+    o[el.name] = v;
+  }
+  return o;
+}
+const edited = () => { const n = readForm(); return Object.keys(n).filter((k) => JSON.stringify(n[k]) !== JSON.stringify(Edit.was[k])); };
+async function leaveEdit() {
+  const id = Edit.id;
+  if (edited().length) {
+    const a = await askKeep("Save your changes?", "You changed some of the details.", [["Save", "save", "primary"], ["Don't save", "no"], ["Carry on editing", null]]);
+    if (a === "save") return saveEdit();
+    if (a !== "no") return;
+  }
+  openSheet(id);
+}
+async function saveEdit() {
+  const { id, d } = Edit, n = readForm(), ks = edited(), it = S.items[id], b = $("[data-ed-save]");
+  if (!ks.length) return openSheet(id);
+  const ch = {}, back = {};
+  for (const k of ks) {
+    if (k === "private") continue;
+    if (k === "shelf") { const f = SHELF_FIELDS[n.shelf]; Object.assign(ch, f); for (const x of ["kind", "format", "source"]) if (x in f) back[x] = d[x] ?? null; }
+    else if (!(k in ch)) { ch[k] = n[k]; back[k] = d[k] ?? (k === "tags" || k === "authors" ? [] : null); }
+  }
+  b.disabled = true;
+  const put = async (f) => { await api("POST", `/sync/item/${id}/edit`, f); if (S.items[id]) { Object.assign(S.items[id], f); saveLibrary(true); } };
+  try {
+    if (ks.includes("private") && !await hideItem(it, n.private)) { b.disabled = false; return; }
+    if (Object.keys(ch).length) await put(ch);
+  } catch (err) { b.disabled = false; return toast(err.offline ? "Your computer can't be reached, so nothing was saved." : err.message); }
+  openSheet(id);
+  if (Object.keys(ch).length) toast("Saved on your computer", () => put(back).then(() => { toast("Put back as it was"); if (!$("#sheet").hidden && S.sheetId === id && !$("#itForm")) openSheet(id); else render(); }).catch((e) => toast(e.offline ? "That needs the computer." : e.message)));
+  else toast("Saved on your computer");
+}
+// hidden from the other profiles, or shown again: just it, or its whole series? (false: changed your mind)
+async function hideItem(it, on) {
+  let these = [it.id];
+  if (inSeries(it)) {
+    const k = seriesKey(it.series), rest = Object.values(S.items).filter((x) => x.id !== it.id && !isCopy(x) && inSeries(x) && seriesKey(x.series) === k && !!x.private_to !== on);
+    if (rest.length) {
+      const whole = it.kind === "tv" ? "the whole show" : "the whole series";
+      const a = await askKeep(on ? `Hide ${whole}?` : `Show ${whole} again?`, `“${it.series}” has ${rest.length} more ${rest.length > 1 ? "items" : "item"} in the library.`,
+        [["Just this one", "one"], [`${whole[0].toUpperCase()}${whole.slice(1)} (${rest.length + 1})`, "all", "primary"]]);
+      if (a == null) return false;
+      if (a === "all") these = [it.id, ...rest.map((x) => x.id)];
+    }
+  }
+  await Promise.all(these.map((x) => api("POST", `/sync/item/${x}/edit`, { private: on })));
+  for (const x of these) if (S.items[x]) S.items[x].private_to = on ? Prof.cur : null;
+  saveLibrary(true);
+  return true;
+}
+async function editItem(id) {
+  let d;
+  try { d = Details[id] = await api("GET", `/sync/item/${id}`); } catch (e) { return toast(e.offline ? "Editing needs the computer, and it can't be reached right now." : e.message); }
+  if (S.sheetId !== id || $("#sheet").hidden) return;
+  const box = $("#sheet");
   const vid = d.kind === "tv" || d.kind === "movie", media = vid || d.kind === "music";
   const F = (name, label, val, type = "text", full = false) => `<label class="field ${full ? "full" : ""}"><span>${label}</span><input name="${name}" type="${type}" value="${esc(val ?? "")}"></label>`;
-  const cites = Object.entries(d.citations || {}).map(([label, c]) => `<div class="cite"><b>${esc(label)}</b><span>${esc(c.text)}</span><button class="btn sm" data-copytext="${esc(c.text)}">Copy</button></div>`).join("");
   box.innerHTML = `
-    ${(d.tags || []).length ? `<h3 style="margin-top:16px">Tags</h3><div class="chips">${d.tags.map((t) => `<span class="chip-tag">${esc(t)}</span>`).join("")}</div>` : ""}
-    ${d.url ? `<div class="btns"><button class="btn sm" data-go-url="${esc(d.url)}">Visit the web page ↗</button></div>` : ""}
-    ${!media && cites ? `<h3 style="margin-top:16px">Citations</h3><div class="cites">${cites}</div>` : ""}
-    <h3 style="margin-top:16px">Details</h3>
+    <div class="sheet-bar it-bar"><button class="back" data-ed-back aria-label="Back">‹</button><h2>Edit the details</h2><button class="btn primary sm" data-ed-save>Save</button></div>
+    <div class="it-body" style="padding-top:14px">
     <form class="it-form" id="itForm">
       ${Prof.server ? `<label class="check full only-me"><input type="checkbox" name="private" ${d.private_to ? "checked" : ""}><span><b>🔒 Only me</b><small class="hint">(${Prof.list.length > 1 ? "hidden from the other profiles" : "hidden from profiles added later; there's only one now"})</small></span></label>` : ""}
       <label class="field full"><span>Shelf</span><select name="shelf">${SHELVES.map(([k, n]) => `<option value="${k}" ${shelfOf(d) === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -2170,53 +2275,13 @@ async function fullDetails(id) {
       ${["book", "graphic"].includes(d.kind) && !d.has_cover ? `<button class="btn sm" data-act="pullcover">Pull cover</button>` : ""}
       ${["book", "graphic"].includes(d.kind) ? `<button class="btn sm" data-act="hardcover">Pull info from Hardcover</button>` : ""}
       ${vid ? `<button class="btn sm" data-act="poster">Find poster</button>` : ""}
-      ${d.file_type === "pdf" && d.kind !== "graphic" ? `<button class="btn sm" data-act="reading-copy">${copyOf(S.items[d.id]) ? "Make the reading copy again" : "Make reading copy"}</button>` : ""}
       <button class="btn sm" data-act="reanalyze">Re-sort and re-tag</button>
       <button class="btn sm danger" data-act="remove">Remove from library</button>
     </div>
-    ${d.file_location ? `<p class="hint">On the computer: ${esc(d.file_location)}</p>` : ""}`;
-  $("#itForm").addEventListener("change", async (e) => {
-    const el = e.target;
-    if (el.name === "private") {
-      const on = el.checked, it = S.items[id];
-      let these = [id];
-      if (it && inSeries(it)) {           // one volume of a series (or episode of a show): just this one, or all of it?
-        const k = seriesKey(it.series);
-        const rest = Object.values(S.items).filter((x) => x.id !== it.id && !isCopy(x) && inSeries(x) && seriesKey(x.series) === k && !!x.private_to !== on);
-        if (rest.length) {
-          const whole = it.kind === "tv" ? "the whole show" : "the whole series";
-          const a = await askKeep(on ? `Hide ${whole}?` : `Show ${whole} again?`, `“${it.series}” has ${rest.length} more ${rest.length > 1 ? "items" : "item"} in the library.`,
-            [["Just this one", "one"], [`${whole[0].toUpperCase()}${whole.slice(1)} (${rest.length + 1})`, "all", "primary"]]);
-          if (a == null) { el.checked = !on; return; }
-          if (a === "all") these = [id, ...rest.map((x) => x.id)];
-        }
-      }
-      try {
-        await Promise.all(these.map((x) => api("POST", `/sync/item/${x}/edit`, { private: on })));
-        for (const x of these) if (S.items[x]) S.items[x].private_to = on ? Prof.cur : null;
-        saveLibrary(true);
-        return toast(on ? `${these.length > 1 ? these.length + " items h" : "H"}idden from the other profiles` : `${these.length > 1 ? these.length + " items" : "It"} can be seen by everyone again`);
-      } catch (err) { el.checked = !on; return toast(err.message); }
-    }
-    if (el.name === "shelf") {           // another shelf: Books, Manga, Comics, papers, news stories, films, TV, music
-      const f = SHELF_FIELDS[el.value];
-      try {
-        await api("POST", `/sync/item/${id}/edit`, f);
-        if (S.items[id]) { Object.assign(S.items[id], f); saveLibrary(true); }
-        toast(`Moved to ${SHELVES.find((x) => x[0] === el.value)[1]}`);
-        return fullDetails(id);          // (the fields that suit the new shelf)
-      } catch (err) { return toast(err.message); }
-    }
-    let v = el.value;
-    if (el.name === "authors") v = v.split(/\n|;/).map((x) => x.trim()).filter(Boolean);
-    else if (el.name === "tags") v = v.split(",").map((x) => x.trim()).filter(Boolean);
-    else if (el.type === "number") v = v === "" ? null : Number(v);
-    try {
-      await api("POST", `/sync/item/${id}/edit`, { [el.name]: v });
-      if (S.items[id]) { S.items[id][el.name] = v; saveLibrary(true); }
-      toast("Saved on your computer");
-    } catch (err) { toast(err.message); }
-  });
+    </div>`;
+  box.scrollTop = 0;
+  $("#itForm").addEventListener("submit", (e) => { e.preventDefault(); saveEdit(); });
+  Object.assign(Edit, { id, d, was: readForm() });
 }
 document.addEventListener("click", async (e) => {
   const c = e.target.closest("[data-copytext]");
@@ -2224,7 +2289,7 @@ document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-act]");
   if (!a || S.sheetId == null) return;
   const id = S.sheetId, act = a.dataset.act;
-  if (act === "remove" && !confirm("Remove it from your library? The file stays on the computer.")) return;
+  if (act === "remove" && !await askYes("Remove it from your library?", "It goes from the library on every device. The file itself stays on the computer.", "Remove")) return;
   a.disabled = true;
   try {
     await api("POST", `/sync/item/${id}/${act}`, {});
@@ -2348,9 +2413,10 @@ const Deck = (() => {
   }, true);
   function openSeries(st) {
     const list = st.ids.map((id) => S.items[id]).filter(Boolean), first = list[0];
-    const sh = $("#sheet");
-    sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(first.series)}</h2></div>
-      <div class="it-body" style="padding-top:14px"><p class="hint">${list.length} in the series · ${list.filter((x) => W.status(x)[0] === "done").length} finished</p>${streamNext(list)}
+    if (first && first.kind === "tv") { Pages.forget(); if (Pages.open(seriesKey(first.series))) return; }        // (a show: its season, pages.js)
+    const sh = $("#sheet"); S.sheetId = null;
+    sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close aria-label="Back">‹</button><h2>${esc(first.series)}</h2></div>
+      <div class="it-body" style="padding-top:14px">${window.Keep ? Keep.html(first) : ""}<p class="hint">${list.length} in the series · ${list.filter((x) => W.status(x)[0] === "done").length} finished</p>
         <div class="shelf series-shelf">${list.map((x) => `<button class="card ${W.status(x)[0] === "done" ? "seen" : ""}" data-item="${x.id}">${cover(x)}<b>${esc(x.title || "Untitled")}</b><small>${esc([x.kind === "tv" && x.episode != null ? `S${x.season ?? 1} E${x.episode}` : "", x.series_index ? "#" + +x.series_index : "", x.year, W.status(x)[0] === "done" ? (isVideo(x) ? "✓ watched" : "✓ read") : pct(x) > 1 ? pct(x) + "%" : ""].filter(Boolean).join(" · "))}</small></button>`).join("")}</div></div>`;
     sh.hidden = false;
     sh.scrollTop = 0;
@@ -2359,7 +2425,7 @@ const Deck = (() => {
   const self = { html, mount, STEP, stacks: {}, openSeries };
   return self;
 })();
-function closeSheet() { $("#sheet").hidden = true; Journal.close(); render(); }
+function closeSheet() { $("#sheet").hidden = true; Pages.forget(); Journal.close(); render(); }
 
 /* ---------------------------------------------------------------- taps */
 document.addEventListener("click", (e) => {
@@ -2389,13 +2455,6 @@ document.addEventListener("click", (e) => {
   const jp = t.closest("[data-jstyle-pick]"); if (jp) { S.jstyle = jp.dataset.jstylePick; saveState(); applyTheme(); return render(); }
   const go = t.closest("[data-go]"); if (go) return setTab(go.dataset.go);
   if (t.closest("#syncPill")) { if (S.conn.token) { sync(); toast("Syncing…"); } else setTab("settings"); return; }
-  const ar = t.closest("[data-area]");
-  if (ar) {      // a section: its own kinds, and the grouping you last used in it (as on the computer)
-    (S.groupByArea ||= {})[S.area] = S.groupBy;
-    S.area = ar.dataset.area; S.kind = "all"; S.groupBy = S.groupByArea[S.area] || "";
-    saveState(); return render();
-  }
-  const k = t.closest("[data-kind]"); if (k) { S.kind = k.dataset.kind; S.limit = 60; saveState(); return render(); }
   if (t.closest("#more")) { S.limit += 100; return render(); }
   const item = t.closest("[data-item]"); if (item) return openSheet(Number(item.dataset.item));
   if (t.closest("[data-close]")) return closeSheet();
@@ -2415,28 +2474,19 @@ document.addEventListener("click", (e) => {
     });
   }
   const can = t.closest("[data-cancel]"); if (can) { removeFile(S.items[can.dataset.cancel]); return openSheet(Number(can.dataset.cancel)); }
-  const rem = t.closest("[data-remove]"); if (rem) { if (confirm("Remove the file from this phone? It stays on the computer.")) { removeFile(S.items[rem.dataset.remove]); openSheet(Number(rem.dataset.remove)); } return; }
+  const rem = t.closest("[data-remove]"); if (rem) { const x = S.items[rem.dataset.remove]; Gone.take([x], "Taken off the phone. It stays on the computer."); return openSheet(isCopy(x) ? S.sheetId : x.id); }
   const w = t.closest("[data-with]"); if (w) { if (!A.openWith(fileName(S.items[w.dataset.with]))) toast("No app on the phone can open this kind of file."); return; }
   const fav = t.closest("[data-fav]"); if (fav) { const it = S.items[fav.dataset.fav]; change(it.id, { favorite: it.favorite ? 0 : 1 }); return openSheet(it.id); }
   const wish = t.closest("[data-wish]"); if (wish) { const it = S.items[wish.dataset.wish]; change(it.id, { wanted: it.wanted ? 0 : 1 }); return openSheet(it.id); }
-  const wa = t.closest("[data-watched]"); if (wa) { const it = S.items[wa.dataset.watched]; change(it.id, it.watched ? { watched: 0 } : { watched: 1, watched_at: now(), progress: 1 }); return openSheet(it.id); }
-  const sp = t.closest("[data-stset]");
-  if (sp) {
-    const it = S.items[sp.dataset.id], k = sp.dataset.stset, on = sp.classList.contains("on");
-    Journal.setStatus(it, k);
-    if (k === "finished" && !on) change(it.id, isVideo(it) ? { watched: 1, watched_at: now(), progress: 1 } : { progress: 1 });
-    toast(on ? "Status taken off" : `Marked ${sp.querySelector("span").textContent.toLowerCase()}`);
-    return openSheet(it.id);
-  }
-  const fin = t.closest("[data-finish]"); if (fin) { const it = S.items[fin.dataset.finish]; change(it.id, { progress: pct(it) >= 100 ? 0 : 1 }); return openSheet(it.id); }
   const sst = t.closest("[data-hw-tab]"); if (sst) { if (sst.dataset.hwTab === W.tab) return; W.swapAnim = true; W.tab = sst.dataset.hwTab; W.sel = 0; store("hometab.json", W.tab); render(); $("#view").scrollTop = 0; return; }
+  if (t.closest("[data-hm-way]")) { handyCard("dlc", `<div class="cl-head"><h3>Coming from your computer</h3><button class="btn sm" data-x>Close</button></div><div class="list" id="dlList">${Later.list().map(dlRow).join("")}</div>`); return; }
+  if (t.closest("[data-hm-open]") && !t.closest("[data-gift]")) return W.open();
   const ssc = t.closest("[data-ss]"); if (ssc) { const i = Number(ssc.dataset.ss); if (i === W.sel) return W.open(); W.sel = i; return W.place(); }
   const gu = t.closest("[data-go-url]"); if (gu) return A.openBrowser(gu.dataset.goUrl);
   const uc = t.closest("[data-up-cancel]"); if (uc) { A.cancelUpload(uc.dataset.upCancel); toast("Cancelling…"); return; }
   const ur = t.closest("[data-up-retry]"); if (ur) { A.retryUpload(ur.dataset.upRetry); return; }
   const ux = t.closest("[data-up-clear]"); if (ux) { A.dismissUpload(ux.dataset.upClear); paintUploads(); return; }
   if (t.closest("[data-up-clearall]")) { e.preventDefault(); uploadList().filter((u) => !ACTIVE.includes(u.state)).forEach((u) => A.dismissUpload(u.id)); paintUploads(); return; }
-  if (t.closest("#libFilt, #libFiltSum")) { S.libFilt = !S.libFilt; return render(); }      // (the library's group / sort / collection)
   if (t.closest("#sendPc")) {
     if (!S.conn.token) return toast("Pair with your computer first (Settings).");
     return uploadPrivacy().then((priv) => { if (priv != null) A.pickFiles(priv); });
@@ -2444,8 +2494,7 @@ document.addEventListener("click", (e) => {
   if (t.closest("#bClear")) { $("#bClearPick").hidden = !$("#bClearPick").hidden; return; }
   const bc = t.closest("[data-bclear]"); if (bc) return clearHistory(bc.dataset.bclear);
   const jr = t.closest("[data-journal]"); if (jr) { const it = S.items[jr.dataset.journal]; return Journal.write(it); }
-  if (t.closest("#myFiles")) { S.tab = "phone"; return render(); }
-  if (t.closest("#dlPill")) { setTab("home"); S.tab = "phone"; return render(); }
+  if (t.closest("#myFiles, #dlPill")) return setTab("phone");
   if (t.closest("#look")) return lookForComputer();
   const pick = t.closest("[data-pick]"); if (pick) { $("#addr").value = pick.dataset.pick; S.pairAddr = pick.dataset.pick; $("#code").focus(); return; }
   if (t.closest("#pairBtn")) return pair();
@@ -2465,7 +2514,7 @@ function redrawKeeping(id) {
     const tmp = document.createElement("div");
     renderLibrary(tmp);
     const body = tmp.querySelector("#libBody");
-    if (body) { $("#libBody").replaceWith(body); if (body.querySelector("#deck") && window.Deck && Deck.mount) Deck.mount(body.querySelectorAll("[data-item],[data-lay-series]").length); return; }
+    if (body) { $("#libBody").replaceWith(body); return; }
   }
   if (composing) return;
   const el = $("#" + id);
@@ -2480,32 +2529,19 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "sort") { S.sort = e.target.value; saveState(); render(); }
-  if (e.target.id === "libGroup") { S.groupBy = e.target.value; (S.groupByArea ||= {})[S.area] = S.groupBy; saveState(); render(); }
   if (e.target.id === "libColl") { S.coll = e.target.value; saveState(); render(); }
+  if (e.target.id === "wifiOnly") { S.wifiOnly = e.target.checked; saveState(); A.wifiOnly(S.wifiOnly); if (!S.wifiOnly) Later.run(); render(); }
+  if (e.target.id === "floatOn") { S.noFloat = !e.target.checked; saveState(); }
   if (e.target.id === "autoGet") { S.autoGet = e.target.checked; saveState(); }
-  if (e.target.id === "einkOn") { S.eink = e.target.checked; saveState(); applyTheme(); render(); }
+  if (e.target.id === "einkOn") { S.eink = e.target.checked; saveState(); applyTheme(); render(); Eink.set(); }
   if (e.target.id === "newsAlerts") {
     const on = e.target.checked;
     // (the phone also switches the computer's watcher on, since that's what finds them)
     if (A && A.setNewsAlerts) A.setNewsAlerts(on);
     toast(on ? "You'll get a notification for new events" : "No more event notifications on this phone");
   }
-  if (e.target.id === "themeSel") { S.eink = e.target.value === "eink"; if (!S.eink) S.themeChoice = e.target.value; saveState(); applyTheme(); render(); }
+  if (e.target.id === "themeSel") { S.eink = e.target.value === "eink"; if (!S.eink) S.themeChoice = e.target.value; saveState(); applyTheme(); render(); Eink.set(); }
 });
-document.addEventListener("submit", (e) => {
-  if (e.target.id !== "bForm") return;
-  e.preventDefault();
-  const v = $("#bAddr").value.trim();
-  // (the vending machine takes slot codes: "B2" gets the site in slot B2)
-  const m = S.bhome === "vend" && /^([abc])([1-3])$/i.exec(v), s = m && (S.vendSites || [])["abc".indexOf(m[1].toLowerCase()) * 3 + Number(m[2]) - 1];
-  if (A) A.openBrowser(s ? s.url : v);
-});
-document.addEventListener("click", (e) => {
-  if (!e.target.closest("#bWiki")) return;
-  const q = $("#bAddr").value.trim();
-  if (A) A.openBrowser(q ? WIKI + encodeURIComponent(q) : "https://en.wikipedia.org/");
-});
-
 /* ---------------------------------------------------------------- start */
 applyTheme();
 refreshFiles();
@@ -2523,7 +2559,7 @@ sync();
   // (touch events: once the page starts scrolling, pointer events are cancelled, but touches still end)
   document.addEventListener("touchstart", (e) => {
     x0 = null;
-    if (e.touches.length !== 1 || S.tab !== "home" || Reader.open || !$("#sheet").hidden || e.target.closest(".ao-dock, .chips, [class*=strip], input, textarea, .hw-sw")) return;
+    if (e.touches.length !== 1 || S.tab !== "home" || Reader.open || !$("#sheet").hidden || e.target.closest(".ao-dock, .chips, [class*=strip], input, textarea, .hm-sw")) return;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
   }, { capture: true, passive: true });
   document.addEventListener("touchend", (e) => {

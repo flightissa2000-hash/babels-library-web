@@ -129,13 +129,13 @@ window.Colls = (() => {
       const c = S.colls.find((x) => String(x.id) === m.dataset.clMore); if (!c) return;
       const a = await askKeep(c.name, "What's in it stays in your library either way.", [["Rename", "name"], ["Delete the collection", "del", "danger"], ["Cancel", null]]);
       if (!a) return;
-      const n = a === "name" ? (prompt("Its new name", c.name) || "").trim() : ""; if (a === "name" && !n) return;
+      const n = a === "name" ? await askText("Rename the collection", "Its new name", c.name) : ""; if (a === "name" && !n) return;
       try { await send("/" + c.id, a === "del" ? { delete: true } : { name: n }); } catch (err) { failed(err); }
       paint();
     });
   }
   document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-colls]"); if (b) { const it = S.items[b.dataset.colls]; if (it) open(it); } });
-  return { take, open, button: (it) => (S.conn.token ? `<button class="btn sm" data-colls="${it.id}">🗂 Collections${(it.collections || []).length ? ` (${it.collections.length})` : ""}</button>` : "") };
+  return { take, open, send, failed, button: (it) => (S.conn.token ? `<button class="btn sm" data-colls="${it.id}">🗂 Collections${(it.collections || []).length ? ` (${it.collections.length})` : ""}</button>` : "") };
 })();
 
 /* ---------------------------------------------------------------- the sleep timer: music and audiobooks stop by themselves
@@ -185,19 +185,6 @@ window.OnPhone = (() => {
   }
   /* finished here, and still on the computer: safe to take off */
   const finished = () => Object.values(S.items).filter((it) => onPhone(it) && it.has_file && it.kind !== "music" && it.kind !== "broadcast" && !(window.Reader.open && Reader.current && Reader.current() === it.id) && (it.watched || (it.progress || 0) >= 0.98));
-  function render(v, items) {
-    refreshFiles();
-    const { by, tot } = sizes(), used = Object.values(tot).reduce((a, b) => a + b, 0), sort = load(KEY, "recent"), free = A && A.freeSpace ? A.freeSpace() : 0;
-    const size = (it) => (by[it.id] || 0) + (copyOf(it) ? by[copyOf(it).id] || 0 : 0);
-    const here = items.filter(hereAny).sort(sort === "size" ? (a, b) => size(b) - size(a) : (a, b) => (b.opened_at || 0) - (a.opened_at || 0));
-    const coming = Object.keys(S.downloads).map((id) => S.items[id]).filter(Boolean), done = finished(), dsize = done.reduce((s, it) => s + (by[it.id] || 0), 0);
-    v.innerHTML = `<div class="panel ph-store"><h3>Storage</h3><p class="hint">${used ? fmtSize(used) : "Nothing"} on the ${WEB ? "device" : "phone"}${free ? ` · ${fmtSize(free)} free` : ""}</p>
-        ${used ? `<div class="ph-bar">${KINDS.map(([k]) => (tot[k] ? `<i class="k-${k}" style="width:${(100 * tot[k]) / used}%"></i>` : "")).join("")}</div><ul>${KINDS.filter(([k]) => tot[k]).map(([k, ic, n]) => `<li><i class="k-${k}"></i>${ic} ${n}<b>${fmtSize(tot[k])}</b></li>`).join("")}</ul>` : ""}
-        ${done.length ? `<button class="btn primary" data-ph-clear>🧹 Clear what you've finished (${done.length}, ${fmtSize(dsize)})</button>` : ""}</div>
-      ${coming.length ? `<section class="sec"><h2>Downloading</h2><div class="list" id="dlList">${coming.map(row).join("")}</div></section>` : ""}
-      <section class="sec"><h2>On this ${WEB ? "device" : "phone"}</h2>${here.length ? `<div class="chips">${[["recent", "Last opened"], ["size", "Biggest first"]].map(([k, n]) => `<button data-ph-sort="${k}" class="${sort === k ? "on" : ""}">${n}</button>`).join("")}</div>
-        <div class="list">${here.slice(0, 300).map((it) => `<div class="ph-row">${row(it)}<small>${fmtSize(size(it))}</small></div>`).join("")}</div>` : `<p class="hint">Files you get from the computer are kept here so you can read and watch offline.</p>`}</section>`;
-  }
   function clear() {
     const { by } = sizes(), l = finished().sort((a, b) => (by[b.id] || 0) - (by[a.id] || 0)); if (!l.length) return;
     const w = handyCard("ph-ask", `<h3>Clear what you've finished</h3><p>They stay on the computer, with your place and notes. Untick any you want to keep here.</p>
@@ -206,13 +193,13 @@ window.OnPhone = (() => {
     const picked = () => [...w.querySelectorAll("input:checked")].map((x) => S.items[x.value]).filter(Boolean), go = w.querySelector("[data-go]");
     const say = () => { const p = picked(); go.disabled = !p.length; go.textContent = p.length ? `Take ${p.length} off the ${WEB ? "device" : "phone"} (${fmtSize(p.reduce((s, x) => s + (by[x.id] || 0), 0))})` : "Nothing ticked"; };
     w.addEventListener("change", say); say();
-    go.onclick = () => { const p = picked(); p.forEach(removeFile); w.close(); refreshFiles(); toast(`${p.length} taken off`); setTimeout(() => S.tab === "phone" && window.render(), 150); };
+    go.onclick = () => { const p = picked(); w.close(); Gone.take(p); setTimeout(() => S.tab === "library" && window.render(), 150); };
   }
   document.addEventListener("click", (e) => {
     if (e.target.closest?.("[data-ph-clear]")) return clear();
     const s = e.target.closest?.("[data-ph-sort]"); if (s) { store(KEY, s.dataset.phSort); window.render(); }
   });
-  return { render, finished, sizes };
+  return { finished, sizes };
 })();
 
 /* ---------------------------------------------------------------- a link or some text shared to Babel from another app (Android) */

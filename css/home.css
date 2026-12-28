@@ -1,0 +1,66 @@
+/* Home, 2026-12-27 (the user's picks, F and F): "On this phone" with one big cover (the apps moved to the corner fan, pull.css); the
+   Bulletin as a spread, the same things at different sizes. The two pages are named at the top of both. */
+.hm-sw{display:flex;gap:2px;width:max-content;max-width:100%;margin:2px 0 10px;padding:2px;border-radius:26px;background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid color-mix(in srgb,var(--ink) 22%,transparent)}
+.hm-sw button{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:none;color:var(--ink);font:700 .95rem var(--font-ui,sans-serif);white-space:nowrap}
+.hm-sw button[aria-selected=true]{background:var(--accent);color:var(--accent-ink,#fff)}
+.hm{display:flex;gap:12px;height:calc(100% - 62px);min-height:480px}
+.hm-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.hm-one{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.hm-big{position:relative;flex:1;min-height:200px;border-radius:14px;overflow:hidden;background:#111;box-shadow:0 10px 26px rgba(0,0,0,.4);touch-action:pan-x;cursor:pointer;animation:hm-in .22s ease-out}
+@keyframes hm-in{from{opacity:.55;transform:translateY(8px)}}
+.hm-big>img,.hm-c>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hm-bare{position:absolute;inset:0;padding:14px;background:linear-gradient(160deg,rgba(255,255,255,.16),transparent 60%),var(--c);color:#fff;font-style:normal}
+.hm-big>.hm-bare>b{display:none}.hm-c>.hm-bare{padding:7px}.hm-c>.hm-bare>b{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font:700 .8rem/1.2 var(--font-ui,sans-serif);text-align:left;overflow-wrap:anywhere}
+.hm-cap{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:4px;padding:64px 14px 18px;color:#fff;background:linear-gradient(transparent,rgba(4,6,18,.82) 38%,rgba(4,6,18,.94));text-align:left}
+.hm-cap b{font:400 1.75rem/1.12 "Anton",Impact,sans-serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hm-cap small{font-size:.95rem;font-weight:700;color:#fff}.hm-cap>span{font-size:.92rem;line-height:1.38;color:#dfe5ff;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hm-big>img~.hm-cap b{font-size:1.42rem;-webkit-line-clamp:2}.hm-big>img~.hm-cap>span{-webkit-line-clamp:2}.hm-big>img{object-position:50% 20%}
+.hm-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(4,6,18,.7)}.hm-bar i{display:block;height:100%;background:#7fe0c8}
+.hm-go{flex:none;display:flex;gap:8px}.hm-go .btn{min-height:52px;font-size:1.08rem}.hm-go .primary{flex:1}.hm-go .btn:not(.primary){width:54px;padding:0;font-size:1.3rem}
+.hm-strip{flex:none;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.hm-strip[hidden],.hm-way[hidden]{display:none}.hm-strip::-webkit-scrollbar{display:none}
+.hm-c{position:relative;flex:none;width:78px;height:116px;padding:0;border:0;border-radius:7px;overflow:hidden;background:#222}
+.hm-c.wrapped{background:linear-gradient(90deg,transparent 42%,var(--accent2,#ffc93c) 42% 58%,transparent 58%),linear-gradient(0deg,transparent 40%,var(--accent2,#ffc93c) 40% 52%,transparent 52%),var(--accent)}
+.hm-way{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 2px;border:0;background:none;color:var(--ink);font:600 .92rem var(--font-ui,sans-serif);text-align:left}.hm-way b{flex:none}.hm-way span+span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-none{margin:40px 8px;font-size:1.05rem;line-height:1.5}
+.hm .present .p-bow{top:34%}.hm .p-tag{left:50%;margin-left:-60px}
+@media (min-width:640px){.hm-one{display:grid;grid-template-columns:minmax(0,1fr);max-width:none}.hm-r{max-width:760px}}
+@media (orientation:landscape) and (max-height:560px){.hm{height:auto;min-height:0}.hm-big{min-height:300px}}
+/* ---- the Bulletin, the spread */
+.btm-cover{padding-bottom:18px}.btm-cover .btm-lines{padding-bottom:0}.btm-cover>.btm-meter{grid-column:1/-1;margin:0;position:relative;z-index:1}
+.btm-foot{grid-column:1/-1;position:relative;z-index:3;display:flex;flex-wrap:wrap;gap:8px;margin:0}.btm-foot .btn{min-height:46px}.btm-barcode{bottom:auto;top:62px;right:16px}.btm-title span{margin-right:0;letter-spacing:.04em;font-size:.78rem;text-transform:none;white-space:nowrap}
+.btm-lines small{margin-left:14px;letter-spacing:0;font-size:.8rem;text-transform:none}.btm-title{gap:8px}.btm-title b{font-size:min(5.2rem,21vw)}.btm-lines h2{overflow-wrap:break-word}.btm-lines h2.lg{font-size:1.55rem;line-height:1.08}.btm-lines h2.xl{font-size:1.2rem;line-height:1.14}.btm-lines em{letter-spacing:.04em;font-size:.86rem}.btm-by{font-size:.86rem;letter-spacing:.02em;text-transform:none;font-weight:700}
+.bf-pair{display:grid;grid-template-columns:1.25fr 1fr;align-items:center;padding:26px 14px 14px}
+.bf-pair .btm-potd{z-index:2;margin:0;transform:rotate(-3deg)}.bf-pair .btm-potd-tag{letter-spacing:0;font-size:.82rem}.bf-pair .btm-potd small{font-size:.76rem;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.bf-pair .btm-qotd{margin:18px 0 0 -10px;padding:22px 12px 18px 24px;border:0;transform:rotate(2deg);background:#2a1f5e;color:#fff;box-shadow:0 12px 26px rgba(0,0,0,.45)}
+.bf-pair .btm-potd[hidden]+.btm-qotd{grid-column:1/-1;margin:0;transform:none}.bf-pair:has(.btm-potd:not([hidden])+.btm-qotd[hidden]) .btm-potd{grid-column:1/-1;margin:0 10px}
+.bf-pair.long .btm-potd{grid-column:1/-1;margin:0 14px}.bf-pair.long .btm-qotd{grid-column:1/-1;margin:-8px 6px 0 26px;padding:26px 18px 18px;transform:rotate(1deg)}
+.bf-pair .btm-q{margin:0;padding:0;text-align:left}.bf-pair .btm-q::before,.bf-pair .btm-q p::after{content:none}.bf-pair .btm-q p{margin:0;font:600 1.42rem/1.14 "Cormorant Garamond",Georgia,serif;color:inherit;overflow-wrap:break-word}.bf-pair.long .btm-q p{font-size:1.36rem;line-height:1.2}
+.bf-pair .btm-q cite{display:block;margin-top:8px;font:700 .88rem var(--font-ui,sans-serif);text-align:left}
+.btm-sec header h3{line-height:1.12}.btm-wire header h3{padding-right:54px}.btm-refresh{width:44px;height:44px;top:-4px}
+.bf-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bf-tiles .hint,.bf-ranks .hint{grid-column:1/-1}
+.bf-tile{position:relative;display:flex;align-items:flex-end;min-height:150px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#141a3d;color:#fff;text-align:left}
+.bf-tile.wide{grid-column:1/-1}.bf-tile.lead{min-height:216px}.bf-tile.noimg{background:linear-gradient(150deg,#2f3a78,#141a3d)}.btm-labs .bf-tile.noimg{background:linear-gradient(150deg,#1d5a6c,#0e2430)}.bf-tile.noimg:not(.lead){min-height:112px}
+.bf-tile>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bf-t{position:relative;width:100%;padding:46px 10px 10px;background:linear-gradient(transparent,rgba(4,6,18,.86) 42%,rgba(4,6,18,.95));text-shadow:none}.bf-tile.noimg .bf-t{background:none;padding-top:12px}
+.bf-t small{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;font-size:.8rem;color:#dfe5ff}.bf-t small em{letter-spacing:0;font-size:.78rem;text-transform:none}
+.bf-t b{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;font:700 .95rem/1.27 var(--font-ui,sans-serif);overflow-wrap:break-word}
+.bf-tile.lead .bf-t{padding:56px 14px 14px}.bf-tile.lead b{font:400 1.5rem/1.17 "Anton",Impact,sans-serif}
+.bf-ranks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px}
+.bf-rank{position:relative}.bf-rank .btm-pcov{border-radius:6px}.bf-rank .btm-pcov img{position:absolute;inset:0}.bf-rank .btm-pcov i{position:absolute;inset:0;padding:8px;color:#fff;font:700 .82rem/1.2 var(--font-ui,sans-serif);font-style:normal;overflow:hidden}
+.bf-rank .btm-num{left:-7px;bottom:46px;z-index:2;font-size:4.1rem;line-height:1;color:rgba(6,8,22,.6);-webkit-text-stroke-width:2px;pointer-events:none}
+.bf-rank .bt-want{display:grid;place-items:center;width:100%;min-height:44px;margin-top:8px;padding:0 4px;border-radius:8px;font:700 .88rem var(--font-ui,sans-serif);text-align:center;text-shadow:none}
+.bf-art{display:flex;width:100%;padding:0;border:0;border-radius:12px;overflow:hidden;background:#f4f6ff;color:#1b2247;text-align:left;text-shadow:none}
+.bf-artpic{flex:none;width:108px;position:relative}.bf-artpic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.bf-artt{min-width:0;padding:14px}
+.bf-artt small{font-size:.88rem;font-weight:700;color:#5a35b8}.bf-artt b{display:block;margin:3px 0 6px;font:600 1.55rem/1.08 "Cormorant Garamond",Georgia,serif;overflow-wrap:anywhere}.bf-artt>span{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font-size:.94rem;line-height:1.42}
+.btm-tfa{padding-top:16px;padding-bottom:16px}
+@media (min-width:640px){.bf-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.bf-ranks{grid-template-columns:repeat(6,minmax(0,1fr))}.bf-pair{max-width:620px;margin:0 auto}}
+.qp-gear{flex:none;display:grid;place-items:center;width:46px;height:46px;margin-left:auto;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 12%,transparent);color:inherit}.qp-gear svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}.qp-gear+.qp-close{margin-left:6px}
+/* themes */
+[data-theme=wordtown] .bf-tile,[data-theme=wordtown] .bf-art,[data-theme=wordtown] .hm-big,[data-theme=wordtown] .hm-c{border:3px solid #22304a}[data-theme=wordtown] .bf-pair .btm-qotd{background:#4aa8ff;color:#0f1a30;border:3px solid #22304a;box-shadow:6px 6px 0 #22304a}[data-theme=wordtown] .bf-pair .btm-q cite{color:#0f1a30}[data-theme=wordtown] .bf-rank .btm-num{color:#fff3d6}[data-theme=wordtown] .btm-lines small{color:#0f1a30}
+[data-theme=wordtown] .bf-pair{background:#fff3d6}
+[data-theme=gruvbox] .bf-pair .btm-qotd{background:#3c3836;color:#ebdbb2;border-left:4px solid #fabd2f}[data-theme=gruvbox] .bf-tile{border-radius:3px}[data-theme=gruvbox] .bf-art{border-radius:3px;background:#fbf1c7;color:#282828}[data-theme=gruvbox] .bf-artt small{color:#9d0006}
+[data-theme=galaxy] .hm-sw{background:rgba(8,11,30,.62);border-color:rgba(150,170,255,.2)}[data-theme=galaxy] .hm-sw [aria-selected=true]{background:linear-gradient(135deg,#9b8cff,#6f86ff);color:#060816}
+[data-theme=galaxy] .bf-rank .bt-want{background:#7fe0c8;color:#060816}[data-theme=galaxy] .bf-rank .bt-want.got{background:#1b2247;color:#7fe0c8}[data-theme=galaxy] .btm-lines small{color:#fff;text-shadow:none}[data-theme=galaxy] .btm-tfa{background:none}[data-theme=galaxy] .bf-pair .btm-qotd{background:#2a1f5e!important}[data-theme=galaxy] .btm-meter{border-radius:4px}
+[data-theme=press] .bf-pair .btm-potd,[data-theme=press] .bf-pair .btm-qotd{transform:none}[data-theme=press] .bf-pair .btm-qotd{margin:0;background:#2a2118;color:#f7f0de;box-shadow:none}[data-theme=press] .bf-pair .btm-q cite{color:#f2c14e}[data-theme=press] .bf-tile,[data-theme=press] .bf-art,[data-theme=press] .hm-big,[data-theme=press] .hm-c,[data-theme=press] .btm-pcov{border-radius:0}[data-theme=press] .bf-art{border:2px solid #2a2118;background:#fdf8ea;color:#2a2118}[data-theme=press] .bf-artt small{color:#b3261e}[data-theme=press] .hm-sw{border-radius:4px;border:2px solid #2a2118}[data-theme=press] .hm-sw button{border-radius:2px}
+[data-theme=eink] .bf-pair .btm-qotd,[data-theme=eink] .bf-art{background:#fff!important;color:#000!important;border:2px solid #000!important;box-shadow:none}[data-theme=eink] .bf-artt small{color:#000}[data-theme=eink] .hm-big{animation:none;box-shadow:none;border:2px solid #000}[data-theme=eink] .hm-sw button[aria-selected=true]{background:#000!important;color:#fff!important}[data-theme=eink] .bf-t,[data-theme=eink] .hm-cap{background:#fff!important;color:#000!important;padding-top:8px}[data-theme=eink] .bf-t small,[data-theme=eink] .hm-cap small,[data-theme=eink] .hm-cap>span{color:#000!important}[data-theme=eink] .bf-tile{border:2px solid #000}[data-theme=eink] .bf-rank .bt-want{background:#fff;color:#000;border:2px solid #000}
+@media (prefers-reduced-motion:reduce){.hm-big{animation:none}}

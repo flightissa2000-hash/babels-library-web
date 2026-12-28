@@ -17,3 +17,5 @@ input,select,textarea{font-size:16px}              /* (smaller text makes Safari
 .web-addr .field{margin-top:8px}
 /* the iPhone's own status bar shows the time just above: no second clock in the top line */
 #clock{display:none}
+/* Safari sends no tap for a plain area (the shade beside the tabs or behind a sheet, a row that isn't a button) unless it looks clickable */
+body{cursor:pointer}
