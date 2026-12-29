@@ -1,5 +1,5 @@
 /* Music on the phone: a jukebox. Albums are its selection strips (one per album, not every song), and a player that
-   keeps going while you use the rest of the app: a little bar at the bottom, and the full jukebox window with the
+   keeps going while you use the rest of the app: the small player on the right edge (minitape.js), and the full jukebox window with the
    record turning, shuffle, repeat (all or one) and a queue you can rearrange. Only songs on the phone play (like
    everything else, music is got from the computer first: ⬇ on an album or a song). */
 const Jukebox = (() => {
@@ -222,31 +222,32 @@ const Jukebox = (() => {
   };
   // (load() after the src goes: the player lets go of the song completely, rather than holding it paused)
   function stop() { J.tracks = []; J.order = []; J.pos = 0; audio.pause(); audio.removeAttribute("src"); audio.load(); changed(); }
+  /* the small player (minitape.js); while you read, a little record in the corner (#jxBar) */
   function paintBar() {
     let b = $("#jxBar");
-    const t = cur(), was = !!b;
-    if (!t) { if (b) { b.remove(); document.body.classList.remove("has-jx"); placeBar(true); } return; }
+    const t = cur(), by = t ? t.album_artist || (t.authors || [])[0] || "" : "";
+    if (window.MiniTape) { MiniTape.put("jx", t ? { title: t.title || "", by, hue: (t.title || "") + by, playing: !audio.paused, song: true, do: { toggle, back: prev, fwd: () => next(), full: openNow, stop: eject } } : null); far(); }
+    if (!t) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement("div"); b.id = "jxBar"; b.className = "jx-bar"; document.body.append(b); }
-    document.body.classList.add("has-jx");
     b.innerHTML = `<button class="jx-puck ${audio.paused ? "" : "spin"}" data-jx-puck aria-label="Music controls">${t.has_cover ? cover(t, false) : `<span class="jx-vinyl"></span>`}</button><small class="jx-rtitle">${esc(t.title)}</small>
-      <button class="jx-b jx-replay" data-jx="replay" aria-label="Play this song again">↺</button><button class="jx-barinfo" data-jx-open><i class="jx-cass${audio.paused ? "" : " spin"}" style="--c:${colorFor(t)}"><u></u><u></u></i><span><b>${esc(t.title)}</b><small>${esc(t.album_artist || (t.authors || [])[0] || "")}</small></span></button>
-      <button class="jx-b" data-jx="prev" aria-label="Previous">⏮</button><button class="jx-b jx-play" data-jx="toggle" aria-label="Play or pause">${audio.paused ? "▶" : "❚❚"}</button><button class="jx-b" data-jx="next" aria-label="Next">⏭</button><button class="jx-b jx-stop" data-jx="stop" aria-label="Stop">■</button><i class="jx-barfill" id="jxFill"></i>`;
-    placeBar(!was);
+      <button class="jx-b jx-replay" data-jx="replay" aria-label="Play this song again">↺</button>
+      <button class="jx-b" data-jx="prev" aria-label="Previous">⏮</button><button class="jx-b jx-play" data-jx="toggle" aria-label="Play or pause">${audio.paused ? "▶" : "❚❚"}</button><button class="jx-b" data-jx="next" aria-label="Next">⏭</button><button class="jx-b jx-stop" data-jx="stop" aria-label="Stop">■</button>`;
   }
-  /* the bar sits beside the side tabs (never over them; the CSS moves it with them as they tuck away or come back),
-     and an open browser page ends above it, so both stay reachable */
-  function placeBar(moved) {
-    if (moved && typeof placeBrowser === "function") placeBrowser();
+  const far = () => { if (window.MiniTape) MiniTape.tick("jx", audio.currentTime || 0, audio.duration ? audio.currentTime / audio.duration : 0); };
+  /* ejected from the small player: what brings the queue back as it was */
+  function eject() {
+    const was = { tracks: J.tracks, order: J.order, pos: J.pos }, at = audio.currentTime || 0, on = !audio.paused; stop();
+    return async () => { if (cur()) return; Object.assign(J, was); await loadTrack(false); const go = () => { try { audio.currentTime = at; } catch (e) {} if (on) audio.play().catch(() => {}); }; if (audio.readyState >= 1) go(); else audio.addEventListener("loadedmetadata", go, { once: true }); };
   }
   let fold = null;
   function foldLater() { clearTimeout(fold); fold = setTimeout(() => { const b = $("#jxBar"); if (b) b.classList.remove("open"); }, 5000); }
 
   audio.addEventListener("ended", () => next(true));
-  audio.addEventListener("play", changed);
+  audio.addEventListener("play", () => { if (typeof Listen !== "undefined") try { Listen.pause(); } catch (e) {} changed(); });       // (one thing at a time)
   audio.addEventListener("pause", changed);
   audio.addEventListener("error", () => { if (cur()) { toast(onPhone(cur()) ? "That song couldn't be played." : "Can't reach your computer to stream that song."); } });
   audio.addEventListener("timeupdate", () => {
-    const f = $("#jxFill"); if (f) f.style.width = (audio.duration ? (audio.currentTime / audio.duration) * 100 : 0) + "%";
+    far();
     const b = $("#jxBar"); if (b) b.style.setProperty("--jp", (audio.duration ? (audio.currentTime / audio.duration) * 100 : 0).toFixed(1) + "%");
     const sk = $("#jxSeek");
     if (sk && document.activeElement !== sk) { sk.max = audio.duration || 0; sk.value = audio.currentTime; $("#jxAt").textContent = fmt(audio.currentTime); $("#jxDur").textContent = fmt(audio.duration); }
@@ -313,5 +314,5 @@ const Jukebox = (() => {
     playList(list, Math.max(0, list.indexOf(it)), false);
   }
   function pauseForVideo() { if (!audio.paused) audio.pause(); }
-  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html: (g) => { const h = html(g); drew = ""; setTimeout(paintNow, 0); return h; }, playItem, openNow, note, pauseForVideo, paintDl, command: self.command };
+  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html: (g) => { const h = html(g); drew = ""; setTimeout(paintNow, 0); return h; }, playItem, openNow, paint: paintBar, note, pauseForVideo, paintDl, command: self.command };
 })();

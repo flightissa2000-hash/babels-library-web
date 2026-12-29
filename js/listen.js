@@ -1,4 +1,4 @@
-/* Audiobooks on the phone: a player that keeps going while you use the rest of the app (a little bar at the bottom,
+/* Audiobooks on the phone: a player that keeps going while you use the rest of the app (the small player on the right edge, minitape.js;
    the lock screen's controls), for a book's audiobook or one kept as an entry of its own. It plays only from the
    phone: an audiobook is downloaded first (⬇, on the book's page or here), never streamed. Your place is saved like a page is:
    it syncs, and the book's progress bar follows how far through the book you've listened. The reader (readers.js)
@@ -121,7 +121,7 @@ const Listen = (() => {
   }
   function toggle() { if (!L.id || !audio.src) return L.id ? play(L.id) : null; if (audio.paused) audio.play().catch(() => {}); else audio.pause(); }
   function pause() { if (!audio.paused) audio.pause(); }
-  /** stop: your place is kept, the audio is let go of and the little bar goes away (Listen carries on from there) */
+  /** stop: your place is kept, the audio is let go of and the small player goes away (Listen carries on from there) */
   function stop() {
     if (!audio.src) return;
     save(false);
@@ -258,34 +258,16 @@ const Listen = (() => {
     if (slot && it) slot.innerHTML = sheetButton(it);
   }
 
-  /* ---------------- the player window and the little bar */
-  function bar() {
-    let b = $("#abBar");
-    if (!b) {
-      b = document.createElement("div");
-      b.id = "abBar"; b.className = "ab-bar";
-      b.innerHTML = `<button class="ab-bar-main" data-ab-open></button><button class="ab-bar-pp" data-ab-pp aria-label="Play or pause"></button><button class="ab-bar-x" data-ab-stop aria-label="Stop">✕</button>`;
-      document.body.append(b);
-    }
-    return b;
-  }
-  // (beside the side tabs like the music bar; the page and the corner buttons move up while it's there: app.css)
-  function placeBar(show) { document.body.classList.toggle("has-ab", !!show); }
+  /* ---------------- the player window; put away, it is the small player (minitape.js) */
   function paint() {
-    const it = L.id && S.items[L.id];
-    const b = bar();
-    const show = !!(it && audio.src && !open && !(typeof Reader !== "undefined" && Reader.open));
-    b.hidden = !show;
-    placeBar(show);
-    if (show) {
-      const c = M && M.chapters[L.ch];
-      b.querySelector("[data-ab-open]").innerHTML = `<span class="ab-bar-ic">🎧</span><span><b>${esc(it.title || "")}</b><small>${esc(c ? c.title : "")}</small></span>`;
-      b.querySelector("[data-ab-pp]").textContent = audio.paused ? "▶" : "❚❚";
-    }
+    const it = L.id && S.items[L.id], c = M && M.chapters[L.ch], by = it ? (it.authors || []).join(", ") || it.series || "" : "";
+    if (window.MiniTape) MiniTape.put("ab", it && audio.getAttribute("src") ? { title: it.title || "", by: c && M.chapters.length > 1 ? c.title || by : by, hue: (it.title || "") + by, playing: !audio.paused, song: false,
+      do: { toggle, back: () => skip(-15), fwd: () => skip(30), full: () => openWin(S.items[L.id]), stop() { const id = L.id, on = !audio.paused, ch = L.ch, t = audio.currentTime || 0; stop(); return () => play(id, { ch, t }).then(() => { if (!on) pause(); }); } } } : null);
     if (open) paintWin();
   }
   function paintTime() {
     const w = $("#abWin");
+    if (window.MiniTape && M && L.id) MiniTape.tick("ab", audio.currentTime || 0, desk(L.id) ? (audio.currentTime || 0) / (audio.duration || (M.chapters[0] || {}).duration || 1e9) : fracAt(M, L.ch, audio.currentTime || 0));
     if (!w || !M) return;
     const d = audio.duration || (M.chapters[L.ch] || {}).duration || 0, t = audio.currentTime || 0;
     const sl = w.querySelector("#abSeek");

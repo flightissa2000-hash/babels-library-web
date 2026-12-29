@@ -1,7 +1,6 @@
 /* 28 Dec 2026, the user's picks: the Browser (B), Music (B, with Albums, Artists and Songs), Add-ons (A); New stamps on the Broadcast Desk */
 :is(.bp,.bp-hist,.jx-page,.ao-page) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bp,.ao-page{display:flex;flex-direction:column;height:calc(100% + 24px);margin:0 -12px -24px;min-height:0}
-body.has-jx .bp,body.has-jx .ao-page{height:100%;margin-bottom:0}
 .bp{padding:0 12px 10px;gap:10px}
 .bp-addr{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:700 1.05rem var(--font-ui,sans-serif);text-align:left}
 .bp-start>.bp-addr{flex:none}.bp-addr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -64,3 +63,10 @@ body.has-jx .bp,body.has-jx .ao-page{height:100%;margin-bottom:0}
 [data-theme=eink] .bc-new{background:#000}[data-theme=eink] .bc-quiet>button{color:#000}
 [data-theme=eink] .jx-rack{background:#fff;box-shadow:inset 0 0 0 2px #000}[data-theme=eink] .jx-rack h4{color:#000}[data-theme=eink] .jx-spine{background:#fff;color:#000;border:1.5px solid #000}[data-theme=eink] .jx-chip{background:#000;color:#fff}
 [data-theme=eink] :is(.bp-big>i,.bp-strip i,.bp-mk>i:not(.pl)){background:#333!important}[data-theme=eink] :is(.bp-one,.bp-strip button){box-shadow:none;border:2px solid #000}[data-theme=eink] .bp-strip button.on{border-width:5px}
+/* Finished, on a page's bottom bar; and Slop's "On this phone" */
+.bp-bar button:disabled{opacity:.4}
+#bpDone[aria-pressed=true] circle{fill:currentColor}#bpDone[aria-pressed=true] path{stroke:var(--bg)}
+.bc-here{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin:0 0 12px;padding:4px 14px;border:2px solid #2a2118;border-radius:3px;background:#fffdf6;color:#2a2118;text-align:left;font:700 1rem "Nunito",sans-serif}
+.bc-here svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.bc-here>span{color:inherit!important;font:inherit!important}.bc-here>b{min-width:28px;padding:3px 8px;box-sizing:border-box;border-radius:3px;background:#2a2118;color:#fffdf6;text-align:center;font:700 .92rem "Nunito",sans-serif!important}
+.bc-here[aria-pressed=true]{border-color:#28582d;background:#28582d;color:#fff!important}.bc-here[aria-pressed=true]>b{background:#fff;color:#28582d}
+[data-theme=eink] .bc-here{border-color:#000;background:#fff;color:#000}[data-theme=eink] .bc-here>b{background:#000;color:#fff}[data-theme=eink] .bc-here[aria-pressed=true]{border-color:#000;background:#000;color:#fff}[data-theme=eink] .bc-here[aria-pressed=true]>b{background:#fff;color:#000}

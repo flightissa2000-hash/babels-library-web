@@ -28,5 +28,5 @@ window.Tape = (() => {
     if (!b) return;
     const w = b.dataset.who; open[w] = open[w] === b.dataset.tp ? "" : b.dataset.tp; if (draw[w]) draw[w]();
   });
-  return { win, on(who, f) { draw[who] = f; }, shut(who) { const was = !!open[who]; open[who] = ""; return was; }, open: (who) => open[who] || "" };
+  return { win, look, on(who, f) { draw[who] = f; }, shut(who) { const was = !!open[who]; open[who] = ""; return was; }, open: (who) => open[who] || "" };
 })();

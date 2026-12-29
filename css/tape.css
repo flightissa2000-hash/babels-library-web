@@ -61,7 +61,6 @@
 .tp{--tp-solid:#14162a}[data-theme=wordtown] .tp{--tp-solid:#f4ecd8}[data-theme=gruvbox] .tp{--tp-solid:#282828}[data-theme=eink] .tp{--tp-solid:#fff}
 .tp-ask section{background:linear-gradient(var(--surface),var(--surface)),var(--tp-solid)}
 .tp-ask .nap{background:none;border:0;padding:0}.tp-ask .nap .chips{display:flex;flex-wrap:wrap;gap:8px;overflow:visible}
-body:has(#sheet:not([hidden]) .tp) #jxBar,body:has(#sheet:not([hidden]) .tp) .ab-bar{display:none}
 .v-line:has(.v-sound){flex-wrap:wrap;justify-content:flex-end}.v-line:has(.v-sound) [data-vseek]{flex:1 1 calc(100% - 130px)}
 /* the Broadcast Desk: a fold for each feed (broadcast.js), the same as the Gazette's */
 .bc-feed .gz-h{min-height:74px}.bc-feed .gz-h b{font-size:1.4rem;overflow-wrap:anywhere}.bc-feed .gz-h small{-webkit-line-clamp:1}

@@ -33,7 +33,7 @@
 [data-theme=press][data-nav=folders] .tabs button:nth-child(5){--tabc:#9cc3dc}[data-theme=press][data-nav=folders] .tabs button:nth-child(6){--tabc:#b8d09a}[data-theme=press][data-nav=folders] .tabs button:nth-child(7){--tabc:#e3b98f}[data-theme=press][data-nav=folders] .tabs button:nth-child(8){--tabc:#d8ccb0}
 [data-theme=press][data-nav=folders] .tabs button.on{background:#2a2118;color:#f2c14e;opacity:1;box-shadow:none}[data-theme=press][data-nav=folders] .tabs button.on b{color:#f2c14e}
 [data-theme=press] .top .clock{text-shadow:0 0 6px #fbf5e6}
-[data-theme=press] :is(.tp){--tp-solid:#f7f0de}[data-theme=press] .ab-bar{--bg-solid:#fdf8ea;border-radius:4px}
+[data-theme=press] :is(.tp){--tp-solid:#f7f0de}
 /* the Bulletin: the front page */
 [data-theme=press] .btm{background:#f7f0de radial-gradient(rgba(120,90,40,.09) 1px,transparent 1.2px) 0 0/5px 5px;color:#2a2118}
 [data-theme=press] :is(.btm-bg,.btm-sheen){display:none}

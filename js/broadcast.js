@@ -16,7 +16,7 @@ function keepPaint(v, html) {
   v.querySelectorAll("[data-keep]").forEach((el) => { if (xs[el.dataset.keep]) el.scrollLeft = xs[el.dataset.keep]; });
 }
 const BroadcastTab = (() => {
-  const B = { data: null, adding: false, found: null, look: "", err: "", busy: false, seq: 0, timer: 0, tab: "news", more: null, all: {}, open: (() => { try { return JSON.parse(localStorage.getItem("bc-open")) || {}; } catch (e) { return {}; } })() };
+  const B = { fold: {}, here: (() => { try { return !!localStorage.getItem("bc-here"); } catch (e) { return false; } })(), data: null, adding: false, found: null, look: "", err: "", busy: false, seq: 0, timer: 0, tab: "news", more: null, all: {}, open: (() => { try { return JSON.parse(localStorage.getItem("bc-open")) || {}; } catch (e) { return {}; } })() };
   // two tabs: News (news sites and journals) and Slop (YouTube channels, and any feed you add while you're on it)
   try { { const k = localStorage.getItem("bc-tab"); if (k === "slop" || k === "anime") B.tab = k; } } catch (e) {}
   const TAB = { news: "News", slop: "Slop", anime: "Anime" };
@@ -127,13 +127,16 @@ const BroadcastTab = (() => {
   const small = (u) => String(u || "").replace(/=s\d+(-[\w-]+)?$/, "=s160");
   const lastOut = (s) => s.error ? "Can't be reached" : s.latest ? "Last one: " + new Date(s.latest * 1000).toLocaleDateString([], { month: "short", day: "numeric", ...(Date.now() / 1000 - s.latest > 300 * 86400 ? { year: "numeric" } : {}) }) : s.checked_at ? "Nothing yet" : "Checking for the first time…";
   const FEW = 8;
+  /* Slop's "On this phone": only the videos that are on it, under the ones who made them, all open. Stays on until it's tapped again. */
+  const got = (t) => !!(t.item_id && S.items[t.item_id] && onPhone(S.items[t.item_id]));
+  const only = () => B.tab === "slop" && !!B.here;
   function row(s) {
-    const on = B.open[B.tab] === s.id; if (on) opened(s);
-    const nu = news(s).length, list = s.things, n = list.filter((t) => !t.done).length, first = news(s)[0] || list.find((t) => !t.done) || list[0], have = list.filter((t) => t.item_id && S.items[t.item_id] && onPhone(S.items[t.item_id])).length, all = B.all[s.id];
-    const body = () => `<div class="gz-body"><div class="bc-tools"><span>${isYT(s) ? "YouTube" : "Feed"} · ${s.rule === "latest" ? "latest " + s.n : esc(RULE[s.rule] || "only what you keep")}</span><button class="bc-gear" data-bc-edit="${s.id}" aria-expanded="${B.editing === s.id}">Change</button></div>
-      ${B.editing === s.id ? editForm(s) : ""}${s.error ? `<p class="bc-err">${esc(s.error[0].toUpperCase() + s.error.slice(1))}. ${list.length ? "These are the stories it already had." : ""}${/asks again/.test(s.error) ? "" : " Babel keeps trying."}</p>` : ""}
+    const on = only() ? !B.fold[s.id] : B.open[B.tab] === s.id; if (on && !only()) opened(s);
+    const here = only(), nu = news(s).length, list = here ? s.things.filter(got) : s.things, n = list.filter((t) => !t.done).length, first = (!here && news(s)[0]) || list.find((t) => !t.done) || list[0], have = list.filter(got).length, all = here || B.all[s.id];
+    const body = () => `<div class="gz-body">${here ? "" : `<div class="bc-tools"><span>${isYT(s) ? "YouTube" : "Feed"} · ${s.rule === "latest" ? "latest " + s.n : esc(RULE[s.rule] || "only what you keep")}</span><button class="bc-gear" data-bc-edit="${s.id}" aria-expanded="${B.editing === s.id}">Change</button></div>`}
+      ${B.editing === s.id ? editForm(s) : ""}${s.error && !here ? `<p class="bc-err">${esc(s.error[0].toUpperCase() + s.error.slice(1))}. ${list.length ? "These are the stories it already had." : ""}${/asks again/.test(s.error) ? "" : " Babel keeps trying."}</p>` : ""}
       ${list.length ? list.slice(0, all ? undefined : FEW).map((t) => card(s, t)).join("") : note(lastOut(s) + ".")}${list.length > FEW && !all ? `<button class="gz-more" data-bc-all="${s.id}">Show all ${list.length}</button>` : ""}</div>`;
-    return `<section class="gz-desk bc-feed ${list.length ? "" : "off"}"><button class="gz-h" data-bc-feed="${s.id}" aria-expanded="${on}"><span class="bc-face"><i>${esc((s.name || "?").trim()[0] || "?")}</i>${s.icon ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(small(s.icon))}" onerror="this.remove()">` : ""}</span><span><b>${esc(s.name)}</b>${on ? "" : `<small>${esc(first ? first.title || "" : lastOut(s))}</small>${have ? `<small class="bc-have">${have} on this phone</small>` : ""}`}</span>${nu ? `<em class="bc-new">${nu} new</em>` : n ? `<em class="bc-n" aria-label="${n} not finished">${n}</em>` : ""}<i class="gz-c"></i></button>${on ? body() : ""}</section>`;
+    return `<section class="gz-desk bc-feed ${list.length ? "" : "off"}"><button class="gz-h" data-bc-feed="${s.id}" aria-expanded="${on}"><span class="bc-face"><i>${esc((s.name || "?").trim()[0] || "?")}</i>${s.icon ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(small(s.icon))}" onerror="this.remove()">` : ""}</span><span><b>${esc(s.name)}</b>${on ? "" : `<small>${esc(first ? first.title || "" : lastOut(s))}</small>${have ? `<small class="bc-have">${have} on this phone</small>` : ""}`}</span>${here ? `<em class="bc-n" aria-label="${have} on this phone">${have}</em>` : nu ? `<em class="bc-new">${nu} new</em>` : n ? `<em class="bc-n" aria-label="${n} not finished">${n}</em>` : ""}<i class="gz-c"></i></button>${on ? body() : ""}</section>`;
   }
 
   async function render(v) {
@@ -154,12 +157,15 @@ const BroadcastTab = (() => {
     const busy = st.setup || st.busy || (st.queue ? `${st.queue} waiting` : "");
     let html = `<div class="nz-where"><span>${mine.length} source${mine.length === 1 ? "" : "s"}${B.offline ? " · <i>last copy (computer not reachable)</i>" : busy ? ` · <i class="bc-busy">${esc(busy)}</i>` : ""}</span>
       <button class="btn sm" data-bc-new>＋ Follow</button>${d.sources.length ? `<button class="btn sm" data-bc-check aria-label="Check now">↻</button>` : ""}</div>`;
+    const here = only(), mineHere = B.tab === "slop" ? mine.reduce((n, s) => n + s.things.filter(got).length, 0) : 0;
+    if (B.tab === "slop" && mine.length) html += `<button class="bc-here" data-bc-here aria-pressed="${here}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.500" width="12" height="19" rx="2.500"/><path d="M10.500 18.500h3"/></svg><span>On this ${WEB ? "device" : "phone"}</span><b>${mineHere}</b></button>`;
     if (B.adding || !mine.length) html += (!mine.length && !B.adding ? note(B.tab === "slop" ? "YouTube channels you follow: your computer downloads what's new for as long as you choose, then tidies it away." : "News sites and journals you follow: your computer saves each new story for as long as you choose, then tidies it away.") : "") + addForm();
     if (B.open[B.tab] === undefined || (B.open[B.tab] && !mine.some((x) => x.id === B.open[B.tab]))) B.open[B.tab] = (mine.find((x) => x.things.length) || {}).id || "";      // (the first time: the first feed with something)
     // creators with something new come first; those with nothing right now are one line at the end
-    const has = mine.filter((s) => s.things.length || !s.checked_at), none = mine.filter((s) => !s.things.length && s.checked_at), lost = none.filter((s) => s.error).length;
+    const has = mine.filter((s) => here ? s.things.some(got) : s.things.length || !s.checked_at), none = here ? [] : mine.filter((s) => !s.things.length && s.checked_at), lost = none.filter((s) => s.error).length;
     const isNew = new Set(has.filter((s) => news(s).length || fresh[s.id]).map((s) => s.id));
     html += [...has.filter((s) => isNew.has(s.id)), ...has.filter((s) => !isNew.has(s.id))].map(row).join("");
+    if (here && !has.length && mine.length) html += note(`Nothing from Slop is on this ${WEB ? "device" : "phone"}. Tap the button again to see everything, then get what you want.`);
     if (none.length) html += `<section class="bc-quiet"><button data-bc-quiet aria-expanded="${!!B.quiet}"><span><b>${none.length} with nothing right now</b><small>${lost ? `${lost} can't be reached` : esc(none.slice(0, 3).map((s) => s.name).join(", ")) + (none.length > 3 ? "…" : "")}</small></span><i class="gz-c"></i></button>${B.quiet ? none.map(row).join("") : ""}</section>`;
     fill(html);
     clearTimeout(B.timer);
@@ -167,9 +173,10 @@ const BroadcastTab = (() => {
       B.timer = setTimeout(async () => { if (S.tab === "broadcast" && B.tab !== "anime" && !B.adding && !B.editing && $("#sheet").hidden) { B.at = Date.now(); try { await load(); } catch (e) {} render(v); } }, 6000);
   }
 
+  const storyOf = (t) => ({ key: t.key, title: t.title, link: t.link, source: t.src || (B.data?.sources.find((s) => s.things.some((x) => x.key === t.key)) || {}).name || "", date: t.date || null });
   /* a saved story, in the sheet (the same look as the Gazette's) */
   async function read(t) {
-    const sh = $("#sheet");
+    const sh = $("#sheet"), st = Stories.reading = storyOf(t);
     const bar = (u) => `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(t.src)}</h2></div>
       <div class="btns nz-rbtns"><button class="btn sm ${t.done ? "on" : ""}" data-bc-done="${esc(t.key)}">${t.done ? "✓ Finished" : "✓ Finished?"}</button><button class="btn sm" data-bc-keep="${esc(t.key)}">📌 Keep</button><button class="btn sm" data-go-url="${esc(u)}">Original ↗</button></div>`;
     const end = () => `<div class="bc-rend"><button class="btn ${t.done ? "on" : ""}" data-bc-done="${esc(t.key)}" data-end="1">${t.done ? "✓ Finished" : "✓ I've finished it"}</button></div>`;
@@ -177,15 +184,23 @@ const BroadcastTab = (() => {
     sh.hidden = false; sh.scrollTop = 0;
     try {
       const a = await api("GET", "/sync/broadcast/story?" + new URLSearchParams({ key: t.key }));
-      if (sh.hidden) return;
+      if (sh.hidden || Stories.reading !== st) return;
+      let out = false;
+      if (Stories.thin(a) && (a.url || t.link)) {        // (not the whole story: its own page, if the site lets this phone in)
+        const u = a.url || t.link, ok = await Stories.reach(u);
+        if (sh.hidden || Stories.reading !== st) return;
+        if (ok) return Stories.go(u, st);
+        out = true;
+      }
       const blocks = a.blocks.length ? a.blocks : a.feed_summary ? [{ t: "p", x: a.feed_summary }] : [];
       const text = blocks.map((b) => b.t === "h2" || b.t === "h3" ? `<h3>${esc(b.x)}</h3>` : b.t === "blockquote" ? `<blockquote>${esc(b.x)}</blockquote>` : `<p>${esc(b.x)}</p>`).join("");
       const pic = a.pic ? "/net/sync/broadcast/pic/" + encodeURIComponent(t.key) : "";
       sh.innerHTML = bar(a.url || t.link) + `<div class="it-body nz-read"><p class="nz-kick">${esc(a.site || t.src)}${t.date ? " · " + ago(t.date) : ""}</p><h1>${esc(a.title || t.title)}</h1>
         ${a.dek ? `<p class="nz-dek">${esc(a.dek)}</p>` : ""}${a.by ? `<p class="nz-rby">By ${esc(a.by)}</p>` : ""}
         ${pic ? `<img class="nz-hero" alt="" src="${esc(pic)}" onerror="this.remove()">` : ""}<div class="nz-text">${text}</div>
-        ${blocks.reduce((n, b) => n + b.x.length, 0) < 900 ? `<p class="nz-more">${a.summary ? "This is the site's own summary: it isn't letting Babel have the full stories." : "That's all the site lets through."} <button class="btn sm" data-go-url="${esc(a.url || t.link)}">Read it there ↗</button></p>` : ""}${end()}</div>`;
+        ${blocks.reduce((n, b) => n + b.x.length, 0) < 900 ? `<p class="nz-more">${out ? Stories.shutOut(a.url || t.link) : a.summary ? "This is the site's own summary: it isn't letting Babel have the full stories." : "That's all the site lets through."} <button class="btn sm" data-go-url="${esc(a.url || t.link)}">Read it there ↗</button></p>` : ""}${end()}</div>`;
     } catch (e) {
+      if (sh.hidden || Stories.reading !== st) return;
       const b = sh.querySelector(".nz-read"); if (b) b.insertAdjacentHTML("beforeend", `<p class="nz-more">Couldn't fetch the story (${esc(e.message)}).</p>${end()}`);
     }
   }
@@ -212,7 +227,9 @@ const BroadcastTab = (() => {
     }
     if (t.closest("[data-bc-check]")) { try { await api("POST", "/sync/broadcast/check", {}); toast("Checking your sources…"); } catch (err) { toast(err.message); } return setTimeout(again, 1500); }
     if (t.closest("[data-bc-quiet]")) { B.quiet = !B.quiet; return render($("#view")); }
+    if (t.closest("[data-bc-here]")) { B.here = !B.here; B.fold = {}; B.more = null; B.editing = null; try { localStorage.setItem("bc-here", B.here ? "1" : ""); } catch (err) {} return render($("#view")); }
     const fd = t.closest("[data-bc-feed]");
+    if (fd && only()) { const id = fd.dataset.bcFeed; B.fold[id] = !B.fold[id]; return render($("#view")); }
     if (fd) {
       const id = fd.dataset.bcFeed; B.open[B.tab] = B.open[B.tab] === id ? "" : id; B.more = null; B.editing = null; try { localStorage.setItem("bc-open", JSON.stringify(B.open)); } catch (err) {} await render($("#view"));
       const h = document.querySelector(`[data-bc-feed="${CSS.escape(id)}"]`); if (h) { const y = h.getBoundingClientRect().top; if (y < 60 || y > innerHeight * 0.6) $("#view").scrollTop += y - 64; }
@@ -284,6 +301,10 @@ const BroadcastTab = (() => {
   });
   // after a sync (at most every ten minutes): what's new, for the Newsstand's dot
   setTimeout(() => { if (!B.data) try { const k = localStorage.getItem(KEPT); if (k) { B.data = JSON.parse(k); keptText = k; mark(); } } catch (e) {} }, 0);
-  return { render, forget() { B.data = null; seen = null; } };
+  /* for the Browser's Finished: the story a page is, and its ✓ here */
+  const each = (fn) => { for (const s of B.data?.sources || []) for (const t of s.things) if (!t.item_id && fn(t)) return t; return null; };
+  const byLink = (n) => { const t = each((x) => x.link && Stories.norm(x.link) === n); return t ? storyOf(t) : null; };
+  const setDone = (key, on) => { const t = each((x) => x.key === key); if (t) { t.done = on; keptText = ""; } };
+  return { render, byLink, setDone, forget() { B.data = null; seen = null; } };
 })();
 window.BroadcastTab = BroadcastTab;

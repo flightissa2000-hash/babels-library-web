@@ -8,9 +8,10 @@ window.Pull = (() => {
   const R = document.documentElement, W = 178, nub = $("#navNub"), bar = $("#tabs"), scrim = $("#navScrim"), btn = $("#appsBtn"), fan = $("#appsFan"), still = $("#pullStill");
   const act = (o) => { if (A && !WEB && A.browserDo) A.browserDo(JSON.stringify(o)); };
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  let t = 0, apps = false, hot = null, cover = false, ask = 0;
+  let t = 0, apps = false, hot = null, cover = false, ask = 0, visit = false;       // (visit: the small player is out, minitape.js: it needs the room over a web page too)
   const on = () => R.dataset.nav === "folders" && !R.classList.contains("dex");
-  const out = () => t > 0 || apps;
+  const out = () => t > 0 || apps, need = () => out() || visit;
+  function guest(on) { if (visit === on) return; visit = on; if (on) under(); else if (!out()) uncover(); }
 
   /* ---- what the phone draws by itself (a web page, the mail widgets) goes while the cards are out; its picture stays */
   const natives = () => A && !WEB && ((S.tab === "browser" && A.browserShow && window.BrowserTab && BrowserTab.onPage()) || (S.tab === "mail" && !!window.MailTab && !!$("#mlDock")));
@@ -20,8 +21,8 @@ window.Pull = (() => {
     setTimeout(() => { if (ask === n) covered(); }, 350);       // (no picture came: they go anyway)
   }
   under.n = 0;
-  function covered() { ask = 0; if (!out()) return; cover = true; placeBrowser(); }
-  window.Native.still = (src) => { if (!ask || !src) return; const n = ask; still.onload = () => { if (ask !== n) return; if (out()) still.hidden = false; covered(); }; still.src = src; };
+  function covered() { ask = 0; if (!need()) return; cover = true; placeBrowser(); }
+  window.Native.still = (src) => { if (!ask || !src) return; const n = ask; still.onload = () => { if (ask !== n) return; if (need()) still.hidden = false; covered(); }; still.src = src; };
   function uncover() {
     ask = 0;
     if (!cover) return;
@@ -36,7 +37,7 @@ window.Pull = (() => {
     R.style.setProperty("--pull", t.toFixed(3));
     btn.hidden = !(out() && has());
     if (out() && !was) { under(); edges(); }
-    if (!out()) { heat(null); uncover(); if (was) edges(); }
+    if (!out()) { heat(null); if (!visit) uncover(); if (was) edges(); }
   }
   function heat(el) { if (el === hot) return; if (hot) hot.classList.remove("hot"); hot = el; if (el) { el.classList.add("hot"); if (navigator.vibrate) navigator.vibrate(5); } }
   const open = () => { shutFan(); set(1); };
@@ -122,8 +123,9 @@ window.Pull = (() => {
   }
   function edges() {
     if (!A || WEB || !A.browserDo) return;
-    const y = S.nubY || 0.5, w = innerWidth, h = innerHeight, l = !on() ? [] : apps || t ? [[0, h - 90, 90, 90], [w - 60, h * y - 60, 60, 120]] : [[w - 44, h * y - 60, 44, 120]], cs = getComputedStyle(nub);
-    const s = JSON.stringify({ do: "edge", rects: l.map(([a, b, c, d]) => [a / w, b / h, c / w, d / h]), bg: hex(cs.backgroundColor), ink: hex(cs.color), paper: S.eink || R.dataset.theme === "press" || R.dataset.theme === "eink" });
+    const y = S.nubY || 0.5, w = innerWidth, h = innerHeight, l = !on() ? [] : apps || t ? [[0, h - 90, 90, 90], [w - 60, h * y - 60, 60, 120]] : [[w - 44, h * y - 54, 44, 108]], cs = getComputedStyle(nub), d = window.MiniTape && !out() ? MiniTape.native() : null;
+    if (d) l.push([w - 44, d.y * h + 2, 44, d.h * h - 4]);       // (Android gives an edge 200 in all: 108 and 92)
+    const s = JSON.stringify({ do: "edge", rects: l.map(([a, b, c, d]) => [a / w, b / h, c / w, d / h]), bg: hex(cs.backgroundColor), ink: hex(cs.color), deck: d, paper: S.eink || R.dataset.theme === "press" || R.dataset.theme === "eink" });
     if (s !== edges.last) { edges.last = s; A.browserDo(s); }
   }
   const hex = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return "#ffffff"; const k = /^color\(/.test(c) ? 255 : 1; return "#" + m.slice(0, 3).map((x) => Math.round(clamp(Number(x) * k, 0, 255)).toString(16).padStart(2, "0")).join(""); };
@@ -132,5 +134,5 @@ window.Pull = (() => {
   window.Native.onBack = () => { if (apps && !document.querySelector("#aoMenuOver")) { open(); return true; } if (t && !apps) { shut(); return true; } return back0 ? back0() : false; };
   addEventListener("resize", () => { if (out()) shut(); edges(); });
   setTimeout(dress, 0);
-  return { on, out, open, shut, dress, edges, covers: () => cover, state: () => ({ t, apps, cover, hot: hot && (hot.dataset.tab || hot.innerText) }) };
+  return { on, out, open, shut, dress, edges, guest, covers: () => cover, state: () => ({ t, apps, cover, hot: hot && (hot.dataset.tab || hot.innerText) }) };
 })();

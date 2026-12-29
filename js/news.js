@@ -13,8 +13,8 @@ const NewsTab = (() => {
   const setFin = (arts) => { fin.clear(); for (const j of arts || []) if (String(j.key).startsWith("g:")) fin.add(j.link); };
   setFin(load("bc-journal.json", null));
   let finAt = 0;
-  const syncFin = () => { if (Date.now() - finAt < 60000) return; finAt = Date.now();
-    api("GET", "/sync/broadcast/journal").then((r) => { store("bc-journal.json", r.articles || []); setFin(r.articles); paintFin(); }).catch(() => { finAt = 0; }); };
+  const syncFin = (then) => { if (Date.now() - finAt < 60000) return; finAt = Date.now();
+    api("GET", "/sync/broadcast/journal").then((r) => { store("bc-journal.json", r.articles || []); setFin(r.articles); paintFin(); if (typeof then === "function") then(); }).catch(() => { finAt = 0; }); };
   const finOf = (x) => x.paper ? { title: x.paper.title, link: x.paper.link || x.paper.doi, source: x.paper.journal, date: null } : x;
   function paintFin() {
     document.querySelectorAll("[data-nz-fin]").forEach((x) => { const o = shown[Number(x.dataset.nzFin)]; if (!o) return; const on = fin.has(finOf(o).link); x.classList.toggle("on", on); x.closest(".gz-it")?.classList.toggle("on", on); });
@@ -143,7 +143,7 @@ const NewsTab = (() => {
   }
   function readPaper(x) {
     const sh = $("#sheet");
-    N.readingFin = { paper: x };
+    N.readingFin = { paper: x }; Stories.reading = finOf(N.readingFin);
     sh.innerHTML = `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(x.short)}</h2></div>
       <div class="it-body nz-read ph-read"><p class="nz-kick">${esc(x.journal)} · ${esc({ review: "Review", letter: "Letter", paper: "Research paper" }[x.kind])} · ${esc(new Date(x.date + "T12:00:00").toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }))}</p>
         <h1>${esc(x.title)}</h1>
@@ -218,21 +218,30 @@ const NewsTab = (() => {
   /* reading a story here, in the sheet */
   async function read(s) {
     const sh = $("#sheet");
-    N.readingFin = s;
+    N.readingFin = s; Stories.reading = s;
     const bar = (u) => `<div class="sheet-bar"><button class="back" data-close>‹</button><h2>${esc(s.source)}</h2></div>
       <div class="btns nz-rbtns">${doneBtns(s)}<button class="btn sm" data-nz-keep="${esc(u)}">⤓ Keep</button><button class="btn sm" data-go-url="${esc(u)}">Open the original ↗</button></div>`;
     sh.innerHTML = bar(s.link) + `<div class="it-body nz-read"><h1>${esc(s.title)}</h1>${note("Setting the type…")}</div>`;
     sh.hidden = false; sh.scrollTop = 0;
     try {
       const a = await api("GET", "/sync/news/article?" + new URLSearchParams({ url: s.link }));
-      if (sh.hidden) return;
+      if (sh.hidden || N.readingFin !== s) return;
+      let out = false;
+      if (Stories.thin(a)) {        // (not the whole story: its own page, if the site lets this phone in)
+        const u = a.url || s.link, ok = await Stories.reach(u);
+        if (sh.hidden || N.readingFin !== s) return;
+        if (ok) return Stories.go(u, s);
+        out = true;
+      }
       const text = a.blocks.map((b) => b.t === "h2" || b.t === "h3" ? `<h3>${esc(b.x)}</h3>` : b.t === "blockquote" ? `<blockquote>${esc(b.x)}</blockquote>` : `<p>${esc(b.x)}</p>`).join("");
       const short = a.blocks.reduce((n, b) => n + b.x.length, 0) < 900;
       sh.innerHTML = bar(a.url) + `<div class="it-body nz-read"><p class="nz-kick">${esc(a.site || s.source)}${s.date ? " · " + ago(s.date) : ""}</p><h1>${esc(a.title || s.title)}</h1>
         ${a.dek ? `<p class="nz-dek">${esc(a.dek)}</p>` : ""}${a.by ? `<p class="nz-rby">By ${esc(a.by)}</p>` : ""}
         ${a.image ? `<img class="nz-hero" alt="" src="${esc(a.image)}" onerror="this.remove()">` : ""}<div class="nz-text">${text}</div>
-        ${short ? `<p class="nz-more">${a.summary ? "This is the site's own summary: it isn't letting Babel have the full stories." : a.blocks.length ? "That's all the site lets through here." : "This site doesn't let its stories be read outside its pages."} <button class="btn sm" data-go-url="${esc(a.url)}">Read it there ↗</button></p>` : ""}${endDone(s)}</div>`;
+        ${short ? `<p class="nz-more">${out ? Stories.shutOut(a.url || s.link) : a.summary ? "This is the site's own summary: it isn't letting Babel have the full stories." : a.blocks.length ? "That's all the site lets through here." : "This site doesn't let its stories be read outside its pages."} <button class="btn sm" data-go-url="${esc(a.url)}">Read it there ↗</button></p>` : ""}${endDone(s)}</div>`;
     } catch (e) {
+      if (sh.hidden || N.readingFin !== s) return;
+      if (!e.offline && !WEB && A.browserShow && await Stories.reach(s.link) && !sh.hidden && N.readingFin === s) return Stories.go(s.link, s);
       const b = sh.querySelector(".nz-read"); if (b) b.insertAdjacentHTML("beforeend", `<p class="nz-more">Couldn't fetch the story (${esc(e.message)}). <button class="btn sm" data-go-url="${esc(s.link)}">Read it there ↗</button></p>${endDone(s)}`);
     }
   }
@@ -287,5 +296,6 @@ const turn = async (sel) => { store("gazette-page.json", { desk: N.desk, sec: N.
       N.editing = false; N.loc = null; N.locAt = 0; N.moved = true; render($("#view"));
     } catch (err) { b.disabled = false; b.textContent = "Start delivery"; toast(err.message); }
   });
-  return { render, read };
+  return { render, read, syncFin, refin() { setFin(load("bc-journal.json", null)); paintFin(); } };
 })();
+window.NewsTab = NewsTab;

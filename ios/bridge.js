@@ -5,7 +5,7 @@
      the rest    the service worker (sw.js) serves files, covers and comic pages; Safari does the browsing, its
                  speech recognition the dictation, Web Push the News notifications */
 (() => {
-  const APP_SCRIPTS = ["js/themes.js", "vendor/jszip.min.js", "vendor/epub.min.js", "vendor/pdf.min.js", "js/strips.js", "js/app.js", "js/online.js", "js/tape.js", "js/jukebox.js", "js/listen.js", "js/dictate.js", "js/journal.js", "js/jots.js", "js/ipt.js", "js/shows.js", "js/catalogue.js", "js/news.js", "js/anime.js", "js/broadcast.js", "js/browser.js", "js/readers.js", "js/find.js", "js/handy.js", "js/work.js", "js/workdesk.js", "js/pagekeys.js", "js/layouts.js", "js/sky.js", "js/addons.js", "js/mail.js", "js/quick.js", "js/pages.js", "js/library.js", "js/comfort.js", "js/pull.js"];
+  const APP_SCRIPTS = ["js/themes.js", "vendor/jszip.min.js", "vendor/epub.min.js", "vendor/pdf.min.js", "js/strips.js", "js/app.js", "js/online.js", "js/tape.js", "js/jukebox.js", "js/listen.js", "js/dictate.js", "js/journal.js", "js/jots.js", "js/ipt.js", "js/shows.js", "js/catalogue.js", "js/news.js", "js/anime.js", "js/broadcast.js", "js/browser.js", "js/readers.js", "js/find.js", "js/handy.js", "js/work.js", "js/workdesk.js", "js/pagekeys.js", "js/layouts.js", "js/sky.js", "js/addons.js", "js/mail.js", "js/quick.js", "js/stories.js", "js/pages.js", "js/library.js", "js/comfort.js", "js/pull.js", "js/minitape.js"];
   const kv = new Map();
   // Safari only sends a tap for something that listens for one itself or sits inside something that does (the page's own listening doesn't count):
   // without this a tap on the shade beside the tabs, or behind a sheet, does nothing

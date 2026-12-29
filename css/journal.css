@@ -56,7 +56,6 @@
 .nt-tick{flex:none;width:42px;display:grid;place-items:start center;padding:11px 0 0 6px}.nt-tick+button{padding-left:4px}
 .nt .jt-tick{width:22px;height:22px;accent-color:#28582d}.nt.done .nt-t{text-decoration:line-through;color:#454b5d}
 .nt-pen{position:fixed;right:calc(var(--tabs-r,0px) + 92px);bottom:calc(var(--tabs-h,0px) + 38px + env(safe-area-inset-bottom,0px));z-index:20;width:54px;height:54px;padding:0;border:1.5px solid var(--line);border-radius:50%;background:linear-gradient(var(--surface),var(--surface)),var(--bg);color:var(--ink);font-size:1.45rem;box-shadow:0 6px 18px rgba(0,0,0,.35)}
-body.has-ab .nt-pen{bottom:calc(var(--tabs-h,0px) + 104px + env(safe-area-inset-bottom,0px))}
 .jt[data-nt=new] .nt-pen,.jt[data-nt=note] :is(.nt-pen,.jw-fab),.find-on .nt-pen{display:none}
 .jt[data-nt=new] .jw-fab{z-index:22}
 /* the note you opened */

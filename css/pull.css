@@ -19,7 +19,9 @@ html:not(.dex)[data-nav=folders] .nav-nub{display:flex;flex-direction:column;ali
   background:var(--tabc,var(--accent));color:#101633;opacity:1;box-shadow:0 3px 12px rgba(0,0,0,.45);touch-action:none;animation:none;transform:translateX(calc(var(--pull) * -178px));transition:transform .22s ease-out}
 html:not(.dex)[data-nav=folders] .nav-nub i{order:2;width:4px;height:34px;border-radius:2px;background:currentColor;opacity:.55;font-size:0}
 html:not(.dex)[data-nav=folders] .nav-nub b{font-size:17px}
-html.tabs-out:not(.dex)[data-nav=folders] .nav-nub{z-index:63}
+/* (it fades as they come: the open card already sticks out, so it has nothing left to say) */
+html.tabs-out:not(.dex)[data-nav=folders] .nav-nub{z-index:63;opacity:calc(1 - var(--pull) * 1.5);transition:transform .22s ease-out,opacity .16s}
+html.tabs-out:not(.dex):not(.pull-live)[data-nav=folders] .nav-nub{visibility:hidden;transition:transform .22s ease-out,opacity .16s,visibility 0s .2s}
 html.tabs-out:not(.dex)[data-nav=folders] .nav-scrim,html.fan-out:not(.dex)[data-nav=folders] .nav-scrim{display:block;position:fixed;inset:0;z-index:62;background:#04060f;opacity:calc(var(--pull) * .6);touch-action:none;transition:opacity .2s}
 html.pull-live .tabs,html.pull-live .nav-nub,html.pull-live .nav-scrim{transition:none!important}
 /* your apps, from the corner */

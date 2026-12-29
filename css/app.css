@@ -1286,23 +1286,15 @@ html.bw-on *,html.bw-on *::before,html.bw-on *::after{animation-play-state:pause
 /* the bar that keeps playing: beside the side tabs, and following them as they tuck away or come back */
 .jx-bar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:2px;padding:6px 8px;border-radius:14px;
   background:linear-gradient(var(--jx-cab),var(--jx-cab2));color:var(--jx-ink);box-shadow:0 6px 20px rgba(0,0,0,.35),inset 0 0 0 2px var(--jx-trim);overflow:hidden;transition:right .28s cubic-bezier(.2,.9,.3,1)}
-html[data-nav=folders]:not(.tabs-off) .jx-bar{right:56px}
 [data-theme=wordtown] .jx-bar{border:3px solid #22304a;box-shadow:0 4px 0 #22304a,inset 0 0 0 2px var(--jx-trim)}
 [data-theme=gruvbox] .jx-bar{border-radius:4px}
-.jx-barinfo{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;text-align:left}
 .jx-barinfo .cov,.jx-barinfo .jx-vinyl{width:38px;height:38px;flex:0 0 38px;border-radius:4px;overflow:hidden;aspect-ratio:auto}
-.jx-barinfo span{display:flex;flex-direction:column;min-width:0}
-.jx-barinfo b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.jx-barinfo small{opacity:.75;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jx-bar .jx-stop{font-size:.9rem}
-.jx-barfill{position:absolute;left:0;bottom:0;height:3px;background:var(--jx-trim);width:0}
-body.has-jx #view{padding-bottom:84px}
 html.eink .jx-rec.spin,html.eink .jx-bigrec.spin,html.eink .jx-neon{animation:none}
 /* downloads on their way: a pill on every tab, gone by itself once they're all here */
 .dl-pill{position:fixed;left:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:61;display:flex;align-items:center;gap:10px;max-width:min(76vw,320px);padding:5px 16px 5px 5px;
   border:var(--btn-border,1px solid var(--line));border-radius:999px;background:var(--surface);color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.28);text-align:left;font:inherit;
   transition:opacity .4s,transform .4s;animation:dlin .3s ease}
-body.has-jx .dl-pill{bottom:calc(76px + env(safe-area-inset-bottom))}
 @keyframes dlin{from{opacity:0;transform:translateY(16px)}}
 .dl-pill.out{opacity:0;transform:translateY(16px)}
 .dl-pill>span{display:flex;flex-direction:column;min-width:0}
@@ -1420,6 +1412,7 @@ html.eink .btm-q p::after{color:#000!important}
 /* reading with music on: the bar shrinks to a little turning record in a corner (its ring is how far the song has got);
    a tap opens ↺ ⏮ ⏯ ⏭ ■ beside it, folded away again after a few seconds */
 .jx-puck,.jx-rtitle,.jx-replay{display:none}
+html:not(.reading) .jx-bar{display:none}
 html.reading .jx-bar{left:12px;right:auto!important;bottom:calc(14px + env(safe-area-inset-bottom));padding:3px;gap:0;border:0;border-radius:999px;background:rgba(15,15,15,.5);color:#fff;box-shadow:none;opacity:.6;
   transition:opacity .2s,bottom .2s}
 html.reading .jx-bar>*:not(.jx-puck){display:none}
@@ -2266,15 +2259,6 @@ html[data-g-tab=catalogue] .top .sync-pill,html[data-g-tab=news] .top .sync-pill
 .set-grp .check>input{margin-top:3px}
 .set-grp .check>small,.set-grp .check>.hint{grid-column:2;display:block}
 /* Audiobooks (listen.js): the player window, the little bar while it plays, and "moved to where the audio got to" */
-.ab-bar{position:fixed;z-index:60;left:8px;right:calc(var(--tabs-w,0px) + 8px);bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:16px;background:linear-gradient(var(--surface),var(--surface)),var(--bg-solid,#14152a);backdrop-filter:blur(16px);color:var(--ink);
-  border:var(--btn-border,2px solid var(--line));box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.ab-bar[hidden]{display:none}
-.ab-bar-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;text-align:left;padding:0}
-.ab-bar-main span:last-child{min-width:0;display:flex;flex-direction:column}
-.ab-bar-main b,.ab-bar-main small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ab-bar-main small{opacity:.7;font-size:.75rem}
-.ab-bar-ic{font-size:1.3rem}
-.ab-bar-pp{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink,#fff);font-size:1.05rem}
 .ab-win{position:fixed;inset:0;z-index:60;overflow-y:auto;padding:calc(12px + var(--cut,0px)) 20px 40px;background:var(--bg);color:var(--ink);text-align:center}
 .ab-win[hidden]{display:none}
 .ab-top{display:flex;align-items:center;justify-content:space-between;font-weight:700;opacity:.8}
@@ -2303,15 +2287,6 @@ html[data-g-tab=catalogue] .top .sync-pill,html[data-g-tab=news] .top .sync-pill
 .ab-undo{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);
   padding:10px 12px 10px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 10px 30px rgba(0,0,0,.4);font-size:.9rem}
 .ab-undo .btn{background:transparent;color:inherit;border:1.5px solid currentColor}
-html.reading .ab-bar{display:none}
-html[data-nav=folders]:not(.tabs-off) .ab-bar{right:56px}
-body.has-jx .ab-bar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
-body.has-ab #view{padding-bottom:84px}
-body.has-ab.has-jx #view{padding-bottom:152px}
-body.has-ab :is(.hw-swap,.hw-go,.hw-sw){bottom:calc(90px + env(safe-area-inset-bottom,0px))}
-body.has-ab .jw-fab{bottom:calc(var(--tabs-h,0px) + 100px + env(safe-area-inset-bottom,0px))}
-body.has-ab .dl-pill{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
-[data-theme=wordtown] .ab-bar{--bg-solid:#f4ecd8}[data-theme=gruvbox] .ab-bar{--bg-solid:#282828;border-radius:6px}[data-theme=eink] .ab-bar{--bg-solid:#fff}
 
 /* many files going to the computer: one line, opened to see each */
 .up-group details > summary{list-style:none;cursor:pointer}
@@ -2327,7 +2302,6 @@ body.has-ab .dl-pill{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 .qn-view{position:fixed;inset:0;z-index:95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;background:rgba(0,0,0,.92)}
 .qn-view img{max-width:100%;max-height:calc(100% - 80px);object-fit:contain;border-radius:8px}
 .qn-view-bar{display:flex;gap:10px}
-.ab-bar-x{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:none;color:inherit;opacity:.7;font-size:1rem}
 .ab-stop{padding:6px 12px;border-radius:999px;border:var(--btn-border,1.5px solid var(--line));background:none;color:inherit;font-weight:700;font-size:.8rem}
 /* the reMarkable's ink over a page, and its inked pages (✒ in the reader) */
 .pp .ink-layer{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:4}

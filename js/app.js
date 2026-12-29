@@ -6,6 +6,13 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const A = window.Android || null;   // the Java bridge (missing in a desktop browser preview)
 const WEB = !!(A && A.web);         // the iPhone / iPad web app (ios/bridge.js stands in for the Java bridge)
+/* The camera hole's height (--cut) is told by the phone when its window comes up, now and then before this page is there to hear it: the last
+   one (upright) is kept, so the top line never starts under the camera. What the phone says later wins. */
+if (A && !WEB) try {
+  const st = document.documentElement.style, up = () => innerHeight > innerWidth, k = localStorage.getItem("cut");
+  if (k && up() && !st.getPropertyValue("--cut")) st.setProperty("--cut", k);
+  new MutationObserver(() => { const c = st.getPropertyValue("--cut").trim(); if (up() && parseFloat(c) > 0 && c !== localStorage.getItem("cut")) localStorage.setItem("cut", c); }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+} catch (e) {}
 const now = () => Date.now() / 1000;
 window.Reader = { open: false };      // filled in by readers.js
 
@@ -458,7 +465,7 @@ function tellTheme(dark) {
 }
 /* the orange tab (tabs hidden): see-through, and dragged up or down out of the way; its height is kept (S.nubY, a
    fraction of the screen) and the browser's copy of it sits at the same height */
-function placeNub() { document.documentElement.style.setProperty("--nub-y", ((S.nubY || 0.5) * 100).toFixed(2) + "%"); }
+function placeNub() { document.documentElement.style.setProperty("--nub-y", ((S.nubY || 0.5) * 100).toFixed(2) + "%"); if (window.MiniTape) MiniTape.place(); }
 /* what the app itself is playing (the jukebox, a video): the phone's media notification, its status bar chip and the
    lock screen show it, with play/pause and skip; their buttons come back here (Native.media) to whoever is playing */
 const Media = {
@@ -1103,6 +1110,7 @@ function setTab(t) {
   if (t !== "mail" && A && A.widgetsHide) A.widgetsHide();       // (the Mail tab's widgets are put out of sight)
   if (window.Find) Find.close(true);
   if (t !== "browser") streamIt.from = null;
+  if (S.tab === "browser" && t !== "browser" && window.Stories) Stories.forget();
   if (t === "settings" && S.tab !== "settings") S.setFrom = S.tab;
   S.tab = t; S.limit = 60;
   // a sheet left open (a News story, an item) would sit over the tabs and the browser: another tab closes it
@@ -1154,9 +1162,8 @@ function browserRect() {
   const cut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cut")) || 0;      // (the camera hole)
   // tabs hidden: the page has the whole width, and the orange tab floats over it (drawn by the phone, at the same height)
   const nub = window.Pull && Pull.on() || (document.documentElement.dataset.nav === "drawer" && !!S.tabsOff);
-  const bar = $("#jxBar");      // (the music bar, below the page: its controls stay in reach)
-  const bottom = bar ? Math.round(bar.getBoundingClientRect().top) - 6 : innerHeight;
-  return { x: 0, y: top, w: right, h: bottom - top, cut, nub, nubY: S.nubY || 0.5 };
+  if (window.MiniTape && MiniTape.spot() && !(window.Pull && Pull.on())) right -= 26;      // (the small player's stub stays beside the page; with pull-out tabs the phone draws it over the page)
+  return { x: 0, y: top, w: right, h: innerHeight - top, cut, nub, nubY: S.nubY || 0.5 };
 }
 function placeBrowser() {
   if (S.tab === "mail" && window.MailTab) return MailTab.place();      // (the Mail tab's browser sits in the same room)
@@ -2482,7 +2489,7 @@ document.addEventListener("click", (e) => {
   if (t.closest("[data-hm-way]")) { handyCard("dlc", `<div class="cl-head"><h3>Coming from your computer</h3><button class="btn sm" data-x>Close</button></div><div class="list" id="dlList">${Later.list().map(dlRow).join("")}</div>`); return; }
   if (t.closest("[data-hm-open]") && !t.closest("[data-gift]")) return W.open();
   const ssc = t.closest("[data-ss]"); if (ssc) { const i = Number(ssc.dataset.ss); if (i === W.sel) return W.open(); W.sel = i; return W.place(); }
-  const gu = t.closest("[data-go-url]"); if (gu) return A.openBrowser(gu.dataset.goUrl);
+  const gu = t.closest("[data-go-url]"); if (gu) return Stories.go(gu.dataset.goUrl, gu.closest("#sheet .nz-rbtns, #sheet .nz-more") ? Stories.reading : null);
   const uc = t.closest("[data-up-cancel]"); if (uc) { A.cancelUpload(uc.dataset.upCancel); toast("Cancelling…"); return; }
   const ur = t.closest("[data-up-retry]"); if (ur) { A.retryUpload(ur.dataset.upRetry); return; }
   const ux = t.closest("[data-up-clear]"); if (ux) { A.dismissUpload(ux.dataset.upClear); paintUploads(); return; }

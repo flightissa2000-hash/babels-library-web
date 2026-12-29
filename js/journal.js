@@ -157,8 +157,9 @@ const Journal = (() => {
       }
       if (cur) html += "</div>";
       v.innerHTML = `<div class="jv ja">${seg()}<div class="jn-sum"><span><b>${(arts || []).length}</b> articles read</span></div>
-        ${html || `<p class="empty">${arts ? "Nothing here yet." : "Getting the list from your computer…"} Mark a story ✓ Finished on its card in the Broadcast Desk, or at the end of the story, and it's written in here with a link back to it.</p>`}</div>`;
+        ${html || `<p class="empty">${arts ? "Nothing here yet." : "Getting the list from your computer…"} Mark a story ✓ Finished on its card in the Broadcast Desk, or at the end of the story, or on its page in the Browser, and it's written in here with a link back to it.</p>`}</div>`;
     };
+    arts = load("bc-journal.json", arts);
     paint();
     try { arts = (await api("GET", "/sync/broadcast/journal")).articles || []; store("bc-journal.json", arts); paint(); }
     catch (e) { if (!arts) { arts = []; paint(); } }

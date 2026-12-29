@@ -3,7 +3,7 @@
    (BrowserPanel, shown in .bp-hole; Pages.java keeps the pages). On the iPhone pages open in Safari, so there are no cards. */
 window.BrowserTab = (() => {
   const many = !!(A && !WEB && A.browserPages);
-  const Z = { at: "start", ask: false, hist: false, menu: false, edit: false, sel: 0, opened: null, asked: false };
+  const Z = { at: "start", ask: false, hist: false, menu: false, edit: false, sel: 0, opened: 0, asked: false };
   let P = { pages: [] };
   const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const I = { find: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', again: '<path d="M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"/>',
@@ -18,7 +18,7 @@ window.BrowserTab = (() => {
   const act = (o) => A.browserDo(JSON.stringify(o));
   function read() {
     if (many) try { P = JSON.parse(A.browserPages()); } catch (e) {}
-    if (Z.opened !== null && (P.opened || 0) !== Z.opened) opened();
+    if ((P.opened || 0) !== Z.opened) opened();
     Z.opened = P.opened || 0;
   }
   function opened() { Object.assign(Z, { at: "page", ask: false, hist: false, menu: false, edit: false, sel: 0 }); }       // (a page was asked for, here or anywhere in the app)
@@ -43,11 +43,13 @@ window.BrowserTab = (() => {
     return `<div class="bp bp-page"><div class="bp-top"><button class="bp-addr" data-bp="ask">${svg(I.find)}<span id="bpUrl"></span></button><button class="bp-ic" data-bp="again" id="bpAgain"></button></div>
       <div class="bp-hole"></div>
       ${Z.menu ? `<div class="bp-menu">${row("star", "star", P.star ? "Take the bookmark off" : "Bookmark it")}${row("split", "two", P.split ? "One page again" : "Second page")}${row("wiki", "wiki", "Look it up on Wikipedia")}${P.logins ? row("fill", "key", "Fill in my password") : ""}${P.fwd ? row("fwd", "right", "Forward") : ""}${row("hist", "clock", "History")}</div>` : ""}
-      <nav class="bp-bar"><button data-bp="back">${svg(I.left)}Back</button><button data-bp="keep">${svg(I.lib)}Keep</button><button data-bp="pages"><i id="bpN"></i>Pages</button><button data-bp="menu" aria-expanded="${Z.menu}">${svg(I.more)}More</button></nav></div>`;
+      <nav class="bp-bar"><button data-bp="back">${svg(I.left)}Back</button><button data-bp="keep">${svg(I.lib)}Keep</button><button data-bp="done" id="bpDone"></button><button data-bp="pages"><i id="bpN"></i>Pages</button><button data-bp="menu" aria-expanded="${Z.menu}">${svg(I.more)}More</button></nav></div>`;
   }
   function paint() {        // what the page says of itself, without drawing the screen again
     const u = $("#bpUrl"); if (!u) return;
     u.textContent = /^https?:\/\/babel\.invalid/.test(P.url || "") ? "Pick a page, or type one here" : host(P.url || "") || "New page"; $("#bpN").textContent = P.pages.length;
+    const d = $("#bpDone"), on = !!Stories.entry(P.url || ""); if (d.dataset.on !== String(on)) { d.dataset.on = on; d.setAttribute("aria-pressed", on); d.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.400l2.800 2.800L16 9.600"/></svg>${on ? "Finished" : "Finished?"}`; }
+    d.disabled = !Stories.can(P);
     const b = $("#bpAgain"); if (b.dataset.busy !== String(!!P.busy)) { b.dataset.busy = !!P.busy; b.innerHTML = svg(P.busy ? I.x : I.again); b.setAttribute("aria-label", P.busy ? "Stop loading" : "Load it again"); }
   }
   function found(q) {
@@ -84,6 +86,7 @@ window.BrowserTab = (() => {
     if (Z.ask && v.querySelector(".bp-ask")) return;             // (you're typing)
     const html = Z.ask ? ask() : Z.hist ? hist() : onPage() ? page() : start();
     if (Z.ask || Z.hist) v.innerHTML = html; else keepPaint(v, html);
+    if (onPage() && window.NewsTab) NewsTab.syncFin(paint);
     paint(); requestAnimationFrame(placeBrowser);
   }
   /* where the phone's page goes: the room between the address and the buttons (a film from the computer has it all) */
@@ -91,7 +94,7 @@ window.BrowserTab = (() => {
     const h = document.querySelector(".bp-hole"), all = browserRect();
     if (P.watch || !h) return all;
     const r = h.getBoundingClientRect();
-    return { ...all, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), cut: 0 };
+    return { ...all, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(Math.min(r.width, all.w - r.left)), h: Math.round(r.height), cut: 0 };
   }
   const go = (q) => { q = q.trim(); if (!q) return; document.activeElement?.blur(); const here = Z.at === "page" && P.pages.length && !P.watch; Z.ask = Z.hist = Z.menu = false; if (here) { act({ do: "go", url: q }); window.render(); } else A.openBrowser(q); if (WEB) window.render(); };
   function askFor() { Z.ask = true; Z.menu = false; window.render(); const i = $("#bpQ"); if (i) i.focus(); }
@@ -99,7 +102,8 @@ window.BrowserTab = (() => {
   window.Native.pages = (s) => {
     const was = JSON.stringify([P.pages.map((p) => [p.id, p.pic, p.title]), P.cur, P.watch]), menu = JSON.stringify([P.star, P.split, P.logins, P.fwd]);
     try { P = JSON.parse(s); } catch (e) { return; }
-    const nu = Z.opened !== null && (P.opened || 0) !== Z.opened; if (nu) opened(); Z.opened = P.opened || 0;
+    Stories.settled(P);
+    const nu = (P.opened || 0) !== Z.opened; if (nu) opened(); Z.opened = P.opened || 0;
     if (S.tab !== "browser" || Reader.open) return;
     const now = JSON.stringify([P.pages.map((p) => [p.id, p.pic, p.title]), P.cur, P.watch]);
     if (nu || (Z.at === "start" && !Z.ask && !Z.hist && was !== now) || (Z.menu && menu !== JSON.stringify([P.star, P.split, P.logins, P.fwd]))) return window.render();
@@ -110,6 +114,7 @@ window.BrowserTab = (() => {
     if (S.tab !== "browser" || Reader.open || !$("#sheet").hidden || document.querySelector(".keep-ask")) return back0 ? back0() : false;
     if (streamIt.from) { Z.at = "start"; return back0(); }
     for (const k of ["ask", "menu", "hist", "edit"]) if (Z[k]) { Z[k] = false; if (k === "hist") { S.bq = ""; S.bSites = false; } window.render(); return true; }
+    if (Z.at === "page" && Stories.back(P)) { Z.at = "start"; return true; }
     if (Z.at === "page") { Z.at = "start"; window.render(); return true; }
     return back0 ? back0() : false;
   };
@@ -132,11 +137,12 @@ window.BrowserTab = (() => {
     if (k === "edit") { Z.edit = !Z.edit; return window.render(); }
     if (k === "menu") { Z.menu = !Z.menu; return window.render(); }
     if (k === "pages") { Z.at = "start"; Z.menu = false; Z.sel = P.cur; return window.render(); }
-    if (k === "back") { if (P.back) return act({ do: "back" }); Z.at = "start"; Z.menu = false; return window.render(); }
+    if (k === "back") { if (P.back) return act({ do: "back" }); if (Stories.back(P)) { Z.at = "start"; return; } Z.at = "start"; Z.menu = false; return window.render(); }
+    if (k === "done") return void Stories.toggle(P).then(paint);
     if (k === "again") return act({ do: P.busy ? "stop" : "reload" });
     if (Z.menu) { Z.menu = false; window.render(); }
     if (k === "wiki") return A.openBrowser(WIKI + encodeURIComponent((P.title || host(P.url)).split(/ [|–—-] /)[0]));
     act({ do: k });         // star, split, fill, fwd, keep
   });
-  return { render, rect, onPage, state: () => ({ ...Z, P }) };
+  return { render, rect, onPage, now: () => P, state: () => ({ ...Z, P }) };
 })();
