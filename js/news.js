@@ -296,6 +296,6 @@ const turn = async (sel) => { store("gazette-page.json", { desk: N.desk, sec: N.
       N.editing = false; N.loc = null; N.locAt = 0; N.moved = true; render($("#view"));
     } catch (err) { b.disabled = false; b.textContent = "Start delivery"; toast(err.message); }
   });
-  return { render, read, syncFin, refin() { setFin(load("bc-journal.json", null)); paintFin(); } };
+  return { render, read, syncFin, refin(anew) { if (anew) finAt = 0; setFin(load("bc-journal.json", null)); paintFin(); } };
 })();
 window.NewsTab = NewsTab;

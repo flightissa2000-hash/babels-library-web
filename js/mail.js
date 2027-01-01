@@ -20,7 +20,7 @@
   // where the widgets go: the framed space under the header, down to the bottom of the room
   function place() {
     const dock = $("#mlDock");
-    if (S.tab !== "mail" || !dock || M.picking || M.arranging || M.asking || document.body.classList.contains("nav-open") || (window.Pull && Pull.covers()) || Reader.open || (window.Sleep && Sleep.up) || !$("#sheet").hidden) { A.widgetsHide(); return; }
+    if (S.tab !== "mail" || !dock || M.picking || M.arranging || M.asking || document.body.classList.contains("nav-open") || (window.Pull && Pull.covers()) || Reader.open || (window.Remote && Remote.on) || (window.Sleep && Sleep.up) || !$("#sheet").hidden) { A.widgetsHide(); return; }
     const room = browserRect(), r = dock.getBoundingClientRect();
     const h = Math.max(120, room.y + room.h - r.top - 10);
     dock.style.height = h + "px";

@@ -70,14 +70,14 @@ window.Pick = (() => {
     if (!bar) { bar = document.createElement("div"); bar.className = "pick-bar"; bar.setAttribute("role", "toolbar"); document.body.append(bar); }
     const l = list(), d = l.length ? "" : "disabled", here = l.some(hereAny), away = l.some((x) => x.has_file && !hereAny(x));
     bar.innerHTML = `<div class="pick-top"><b>${l.length} selected</b><button class="btn sm" data-pk="x">Done</button></div>
-      <div class="pick-acts"><button class="btn sm" data-pk="get" ${away ? "" : "disabled"}>⬇ Get</button><button class="btn sm" data-pk="coll" ${S.conn.token ? d : "disabled"}>🗂 Collection</button><button class="btn sm" data-pk="fin" ${d}>✓ Finished</button><button class="btn sm" data-pk="fav" ${d}>★ Favourite</button><button class="btn sm danger" data-pk="off" ${here ? "" : "disabled"}>Take off the ${WEB ? "device" : "phone"}</button></div>`;
+      <div class="pick-acts"><button class="btn sm" data-pk="get" ${away ? "" : "disabled"}>⬇ Get</button><button class="btn sm" data-pk="coll" ${S.conn.token ? d : "disabled"}>🗂 List</button><button class="btn sm" data-pk="fin" ${d}>✓ Finished</button><button class="btn sm" data-pk="fav" ${d}>★ Favourite</button><button class="btn sm danger" data-pk="off" ${here ? "" : "disabled"}>Take off the ${WEB ? "device" : "phone"}</button></div>`;
   }
   function start(ids = []) { on = true; sel.clear(); ids.forEach((i) => sel.add(i)); paint(); }
   function stop() { on = false; sel.clear(); paint(); }
   function toggle(ids) { const all = ids.every((i) => sel.has(i)); ids.forEach((i) => (all ? sel.delete(i) : sel.add(i))); paint(); }
   function collect(l) {
-    const w = handyCard("cl", `<h3>Put ${l.length} in a collection</h3><div class="im-list">${S.colls.map((c) => `<button class="btn" data-c="${c.id}">${esc(c.name)}</button>`).join("")}</div>
-      <form class="cl-new"><input name="n" maxlength="80" placeholder="New collection" aria-label="New collection's name" autocomplete="off"><button class="btn">Add</button></form><div class="ka-row"><button class="btn" data-x>Cancel</button></div>`);
+    const w = handyCard("cl", `<h3>Put ${l.length} in a list</h3><div class="im-list">${S.colls.map((c) => `<button class="btn" data-c="${c.id}">${esc(c.name)}</button>`).join("")}</div>
+      <form class="cl-new"><input name="n" maxlength="80" placeholder="New list" aria-label="New list's name" autocomplete="off"><button class="btn">Add</button></form><div class="ka-row"><button class="btn" data-x>Cancel</button></div>`);
     w.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-c]"); if (!b) return;
       const c = S.colls.find((x) => String(x.id) === b.dataset.c), add = l.filter((x) => !(x.collections || []).map(String).includes(String(c.id))).map((x) => x.id);
@@ -126,7 +126,7 @@ window.Pick = (() => {
       ${fin ? "" : `<button class="btn" data-q="fin">✓ Mark ${one ? "" : "all "}${isVideo(it) ? "watched" : "finished"}</button>`}
       ${Prof.isMain() && it.kind !== "music" && (one || it.kind === "tv") ? `<div class="pk-ml" role="group" aria-label="Put it on My list"><b>Put it on My list</b>${[["reading", "Now"], ["next", "Up next"], ["hold", "On hold"]].map(([k, n]) => { const r = Journal.rowOf(mine(l)), on = r && Journal.statusOf(r) === k; return `<button class="btn ${on ? "primary" : ""}" data-q="ml" data-ml-to="${k}" aria-pressed="${!!on}">${n}</button>`; }).join("")}</div>` : ""}
       <button class="btn" data-q="fav">${l.every((x) => x.favorite) ? "★ Take off favourites" : "☆ Favourite"}</button>
-      ${S.conn.token ? `<button class="btn" data-q="coll">🗂 Collection…</button>` : ""}
+      ${S.conn.token ? `<button class="btn" data-q="coll">🗂 Your lists…</button>` : ""}
       ${l.some(hereAny) ? `<button class="btn danger" data-q="off">Take ${one ? "it" : "them"} off the ${WEB ? "device" : "phone"}</button>` : ""}
       ${S.tab === "library" ? `<button class="btn" data-q="sel">☑ Select more…</button>` : ""}
       <button class="btn" data-x>Close</button></div>`);
@@ -202,8 +202,8 @@ window.Comfort = (() => {
   const phone = WEB ? "device" : "phone";
   const TIPS = [
     ["Home", [["Swipe sideways", "between On this " + phone + " and the Bulletin"], ["Tap a small cover", "to bring it up; a swipe up or down on the big one does it too"], ["Tap your picture at the top, then ⚙", "for these settings"]]],
-    ["Library", [["Hold a cover", "to read it, get it, put it on My list, mark it finished or add it to a collection"], ["Hold a cover, then Select more…", "to pick several and get, collect or finish them together"], ["The line at the top of an open drawer", "changes its order, its dividers, or shows one collection"], ["My list", "has what you're in the middle of, up next, on hold, and on this " + phone], ["Tap the pill at the top left", "to sync now"]]],
-    ["An item's page", [["Tap a stamp", "to say where you are with it; tap it again to take it off"], ["⋯", "has collections, the computer's screen, other apps, citations and the cover"], ["Hold the cover", "to choose another one"], ["✎", "edits the details; nothing changes until Save"]]],
+    ["Library", [["Hold a cover", "to read it, get it, put it on My list, mark it finished or add it to one of your lists"], ["Hold a cover, then Select more…", "to pick several and get, collect or finish them together"], ["The line at the top of an open drawer", "changes its order, its dividers, or shows one collection"], ["My list", "has what you're in the middle of, up next, on hold, and on this " + phone], ["Tap the pill at the top left", "to sync now"]]],
+    ["An item's page", [["Tap a stamp", "to say where you are with it; tap it again to take it off"], ["⋯", "has your lists, the computer's screen, other apps, citations and the cover"], ["Hold the cover", "to choose another one"], ["✎", "edits the details; nothing changes until Save"]]],
     ["Reading", [["Tap the left or right edge, or swipe", "to turn the page; tap the middle for the bars"], ["Hold a word, then drag", "to highlight, write a note or look it up"], ["Aa", `has text size, typeface, line spacing${!WEB && A && A.readBright ? ", margins and brightness" : " and margins"}`]]],
     ["Watching", [["Double-tap the left or right half", "to go 10 seconds back or on"], ["Tap the picture", "to show or hide the buttons"], ...(!WEB && A && A.floatOpen ? [["⧉, or just leave the app", "keeps the video playing in a small window"]] : [])]],
     ...(WEB ? [] : [["Around the app", [["Open “Babel Resume” (a side-key double press can do it)", "to go straight back to what you had open last"], ["Tap your picture at the top", "for the quick panel; hold a tile there for the phone's own page"], ["The small tab on the right edge", "pulls the app's tabs out: keep your finger down and slide to one, or let go and tap; drag it up or down to move it"], ["The round button in the corner", "is there while the tabs are out and fans out your pinned apps: hold it, slide to one, let go"], ["Hold an app in Add-ons", "for its menu"]]]]),

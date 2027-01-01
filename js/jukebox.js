@@ -314,5 +314,5 @@ const Jukebox = (() => {
     playList(list, Math.max(0, list.indexOf(it)), false);
   }
   function pauseForVideo() { if (!audio.paused) audio.pause(); }
-  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html: (g) => { const h = html(g); drew = ""; setTimeout(paintNow, 0); return h; }, playItem, openNow, paint: paintBar, note, pauseForVideo, paintDl, command: self.command };
+  return { audio, album(it) { const a = albums(Object.values(S.items)).find((x) => x.tracks.some((t) => t.id === it.id)); if (a) openAlbum(a); }, html: (g) => { const h = html(g); drew = ""; setTimeout(paintNow, 0); return h; }, playItem, openNow, albums, paint: paintBar, note, pauseForVideo, paintDl, command: self.command };
 })();

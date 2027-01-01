@@ -1,0 +1,57 @@
+/* On the computer (js/remote.js): what's playing there, and a wall of covers to put something on. */
+.pcw{--tr:rgba(255,255,255,.35);--pb:var(--bg);--pi:var(--ink);--ps:var(--ink-soft);position:fixed;inset:0;z-index:58;display:flex;flex-direction:column;background:var(--pb);color:var(--pi)}
+[data-theme=galaxy] .pcw{--pb:#000;--pi:#fff;--ps:#d0d0d0}
+.pcw button{margin:0;border:0;border-radius:0;padding:0;background:none;box-shadow:none;color:inherit;font-family:inherit;letter-spacing:inherit;text-transform:none;text-shadow:none}
+.pcw svg{display:block;fill:currentColor}.pcw svg .ln{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pcw-in{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.pcw-head{display:flex;align-items:center;gap:2px;padding:calc(6px + var(--cut,0px)) 12px 6px 4px}.pcw-head b{font-size:1.2rem;line-height:1.2}
+.pcw .pcw-x{flex:none;width:46px;height:48px;display:grid;place-items:center}
+/* the deck: the small player's cassette (css/minitape.css), wider */
+.pcw-deck{--dkl:inset 0 0 0 2px rgba(255,255,255,.2);margin:0 8px 12px;padding:12px;display:grid;gap:8px;border-radius:16px;background:var(--tc);color:#fff;box-shadow:var(--dkl)}
+.pcw-label{border-radius:8px;overflow:hidden;background:#fffaf0;color:#1b1d33}.pcw-label h1{margin:0;font-family:inherit;font-size:1.4rem;line-height:1.18;font-weight:700;color:inherit;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.pcw-label p{margin:4px 0 0;font-size:1rem;color:inherit}
+.pcw-say{display:flex;gap:12px;padding:10px 12px;min-height:90px;box-sizing:border-box}.pcw-say>div{flex:1;min-width:0}
+.pcw-cov{position:relative;flex:none;width:58px;height:87px;overflow:hidden;border-radius:3px;background:var(--c)}.pcw-cov.sq{height:58px}
+.pcw-cov img,.pcw-t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pcw-win{display:grid;place-items:center;height:72px;background:var(--ta)}.pcw .pcw-win svg{width:216px;height:58px}.pcw-tape{fill:#7d553a}
+.pcw-deck.go .pcw-turn{animation:tp-spin 5s linear infinite}
+.pcw-deck.none{--tc:#30344f;--ta:#1d2036}.pcw-deck.none .pcw-label{padding:0;background:#0d0f20;color:#fff}.pcw-deck.none :is(h1,p){padding:0 14px}.pcw-deck.none h1{padding-top:12px}.pcw-deck.none p{color:#d5d8ea}.pcw-deck.none .pcw-win{margin-top:12px}
+.pcw-line{display:flex;align-items:center;gap:12px;font-size:.88rem;font-weight:600;font-variant-numeric:tabular-nums}
+.pcw input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:44px;margin:0;padding:0;border:0;color:inherit;background:linear-gradient(currentColor,currentColor) 0 50%/var(--p,0%) 3px no-repeat,linear-gradient(var(--tr),var(--tr)) 0 50%/100% 3px no-repeat}
+.pcw input[type=range]::-webkit-slider-runnable-track{height:44px;background:transparent}
+.pcw input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;margin-top:14.5px;border:0;border-radius:50%;background:currentColor;box-shadow:none}
+.pcw-keys{display:flex;gap:5px;padding:6px;border-radius:10px;background:#0d0f20}
+.pcw .pcw-keys button{flex:1;min-width:0;height:62px;padding:0 0 5px;border-radius:5px 5px 11px 11px;background:#e9e3d3;color:#1b1d33;box-shadow:inset 0 -6px 0 rgba(0,0,0,.2);display:grid;place-items:center;font-size:1rem;font-weight:700}
+.pcw .pcw-keys .pp{flex:1.35;background:#f2c14e}.pcw .pcw-keys button:active{box-shadow:inset 0 -2px 0 rgba(0,0,0,.2);transform:translateY(3px)}
+.pcw-deck.book .pcw-turn{transform:rotate(var(--turn,0deg));transition:transform .45s cubic-bezier(.3,.7,.3,1)}
+.pcw .pcw-keys.flip button{flex:1;height:104px}.pcw .pcw-keys button:disabled{opacity:.45}
+.pcw-keys.size>span{flex:1.7;min-width:0;display:grid;align-content:center;justify-items:center;color:#fff;line-height:1.25}.pcw-keys.size small{font-size:.88rem}.pcw-keys.size b{font-size:1.1rem;font-variant-numeric:tabular-nums}
+.pcw .pcw-keys.size button{height:54px}.pcw input[type=range]:disabled{opacity:.5}
+.pcw-deck.two :is(.pcw-win,.pcw-cov,.pcw-line,.pcw-words){display:none}.pcw-deck.two .pcw-say{min-height:0;padding:8px 12px}.pcw-deck.two h1{font-size:1.1rem;-webkit-line-clamp:1}.pcw-deck.two p{margin-top:1px}
+.pcw .pcw-skip{width:100%;min-height:48px;border-radius:8px;background:#fffaf0;color:#1b1d33;font-size:1rem;font-weight:700}
+.pcw-words{display:flex;justify-content:space-between;margin:-6px 0}.pcw .pcw-words button{min-width:48px;min-height:46px;font-size:1rem;font-weight:700}.pcw .pcw-words [aria-pressed=true]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+.pcw .pcw-hand{width:calc(100% - 16px);min-height:72px;margin:0 8px 12px;padding:7px;display:flex;align-items:center;text-align:left;border-radius:8px;background:var(--tc);color:#1b1d33}      /* (a tape in its case, spine out) */
+.pcw .pcw-hand[hidden],.pcw .pcw-mix[hidden],.pcw.off .pcw-hand,.pcw.off .pcw-wall,.pcw.off .pcw-nav,.pcw.off .pcw-mix,.pcw.off .pcw-none{display:none}
+.pcw-hand i{position:relative;flex:none;width:40px;height:60px;overflow:hidden;border-radius:4px 0 0 4px;background:var(--c)}.pcw-hand img{width:100%;height:100%;object-fit:cover}
+.pcw-hand span{flex:1;min-width:0;min-height:60px;box-sizing:border-box;padding:6px 12px;display:grid;align-content:center;gap:1px;border-radius:0 4px 4px 0;background:#fffaf0;border-right:14px solid var(--ta)}.pcw-hand b{font-size:1.05rem}.pcw-hand small{color:#45475c;font-size:.92rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcw .pcw-mix{width:100%;min-height:54px;padding:0 16px;display:flex;align-items:center;gap:12px;font-size:1.05rem;font-weight:700}
+.pcw-wall{display:flex;gap:2px;align-items:flex-start}.pcw-wall>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pcw .pcw-t{position:relative;display:block;width:100%;aspect-ratio:2/3;overflow:hidden;background:var(--c);text-align:left}.pcw .pcw-t.sq{aspect-ratio:1}
+.pcw-t span{position:absolute;left:0;right:0;bottom:0;padding:30px 8px 8px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.74) 34px,rgba(0,0,0,.9))}
+.pcw-t b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.94rem;line-height:1.15;overflow-wrap:anywhere}.pcw-t small{display:block;font-size:.82rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcw .pcw-t.on{outline:3px solid var(--pi);outline-offset:-3px}.pcw-t.on::before{content:"On now";position:absolute;left:0;top:0;z-index:1;padding:4px 9px;background:var(--pi);color:var(--pb);font-size:.82rem;font-weight:700}
+.pcw-none{margin:0;padding:20px 16px}
+.pcw-nav{flex:none;display:flex;justify-content:space-between;padding:0 16px calc(6px + var(--safe-b,env(safe-area-inset-bottom,0px)));background:var(--pb)}
+.pcw .pcw-nav button{min-width:48px;height:52px;font-size:1.05rem;font-weight:700;color:var(--ps)}.pcw .pcw-nav [aria-pressed=true]{color:var(--pi)}.pcw-nav [aria-pressed=true] span{padding-bottom:4px;border-bottom:2px solid currentColor}
+.pcw button:focus-visible,.pcw input:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+body.pcw-on .toast{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+[data-theme=press] .pcw-deck{--dkl:inset 0 0 0 2px #2a2118}[data-theme=wordtown] .pcw-deck{--dkl:inset 0 0 0 2.5px #22304a}:is([data-theme=press],[data-theme=gruvbox]) .pcw-deck{border-radius:4px}
+/* e-readers: black on white, nothing turns */
+:is(html.eink,[data-theme=eink]) .pcw{--pb:#fff;--pi:#000;--ps:#000;--tr:#999}
+:is(html.eink,[data-theme=eink]) .pcw :is(.pcw-deck,.pcw-label,.pcw-win){background:#fff!important;color:#000!important}:is(html.eink,[data-theme=eink]) .pcw-deck{box-shadow:inset 0 0 0 2px #000}:is(html.eink,[data-theme=eink]) .pcw-label{border:2px solid #000}
+:is(html.eink,[data-theme=eink]) .pcw-deck.none p,:is(html.eink,[data-theme=eink]) .pcw-hand :is(span,small){color:#000}:is(html.eink,[data-theme=eink]) .pcw-tape{fill:#999}:is(html.eink,[data-theme=eink]) .pcw .pcw-turn{animation:none!important}
+:is(html.eink,[data-theme=eink]) .pcw-keys.size>span{color:#000}:is(html.eink,[data-theme=eink]) .pcw .pcw-turn{transition:none}
+:is(html.eink,[data-theme=eink]) .pcw .pcw-keys{background:none!important;padding:0}:is(html.eink,[data-theme=eink]) .pcw :is(.pcw-keys button,.pcw-skip){background:#fff!important;color:#000!important;border:2px solid #000;box-shadow:none}
+:is(html.eink,[data-theme=eink]) .pcw .pcw-hand{background:#fff;border:2px solid #000}:is(html.eink,[data-theme=eink]) .pcw-hand span{background:#fff;border-right-color:#000}
+:is(html.eink,[data-theme=eink]) .pcw-t span{padding-top:8px;background:#000}
+@media(prefers-reduced-motion:reduce){.pcw .pcw-turn{animation:none!important}}
+@media (min-width:640px){.pcw-deck,.pcw .pcw-hand{width:560px;box-sizing:border-box;margin-left:auto;margin-right:auto}}

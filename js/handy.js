@@ -1,4 +1,4 @@
-/* Smaller things that make the phone handier: the remote for the computer, collections, the sleep timer, the page of
+/* Smaller things that make the phone handier: collections, the sleep timer, the page of
    what's on the phone, and links and text shared from other apps. */
 
 /* a window at the bottom of the screen */
@@ -15,89 +15,38 @@ function handyCard(cls, html) {
   window.Native.onBack = () => { const w = [...document.querySelectorAll(".keep-ask.handy")].pop(); if (w) { w.close(); return true; } return back0 ? back0() : false; };
 }
 
-/* ---------------------------------------------------------------- on the computer: play things there, and control it */
-window.Remote = (() => {
-  let w = null, st = null, timer = null, busy = 0, asked = 0;
-  const clock = (s) => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
-  const cov = (x) => { const it = x.id && S.items[x.id]; return it && it.has_cover ? `<img alt="" src="/cover/${it.id}?v=${esc(it.cover_v || 0)}" onerror="this.remove()">` : ""; };
-  const b = (k, a, v, label, name, cls = "") => `<button class="rc-b ${cls}" data-rc="${k}" data-a="${a}" ${v == null ? "" : `data-v="${v}"`} aria-label="${name}">${label}</button>`;
-  function block(k, x) {
-    const vid = k === "video", vmax = vid ? 130 : 1, pick = (a, l, name) => { const on = l.find((t) => t.selected || t.sel || t.on);
-      return `<label><span>${name}</span><select data-rc="video" data-a="${a}">${a === "subs" ? `<option value="off">Off</option>` : ""}${l.map((t) => `<option value="${t.id}" ${t === on ? "selected" : ""}>${esc(t.label || t.title || t.lang || t.id)}</option>`).join("")}</select></label>`; };
-    return `<section class="rc-now"><div class="rc-head">${cov(x)}<div><b>${esc(x.title || "Playing")}</b><small>${esc(x.sub || "")}</small></div></div>
-      <input type="range" class="rc-seek" data-rc="${k}" data-a="${vid ? "seekto" : "seek"}" min="0" max="1" step="0.001" value="${x.duration ? x.time / x.duration : 0}" aria-label="Where it is">
-      <div class="rc-times"><span>${clock(x.time)}</span><span>${x.duration ? clock(x.duration) : ""}</span></div>
-      <div class="rc-row">${b(k, "prev", null, "⏮", "Previous")}${vid ? b(k, "seek", -10, "↺10", "Back 10 seconds") : ""}${b(k, vid ? "pause" : "toggle", null, x.paused ? "▶" : "❚❚", x.paused ? "Play" : "Pause", "pp")}${vid ? b(k, "seek", 30, "30↻", "Forward 30 seconds") : ""}${b(k, "next", null, "⏭", "Next")}</div>
-      ${x.skip ? `<button class="btn primary rc-skip" data-rc="video" data-a="skip">${esc(x.skip)}</button>` : ""}
-      ${x.volume == null ? "" : `<label class="rc-vol"><i>🔊</i><input type="range" data-rc="${k}" data-a="volume" min="0" max="${vmax}" step="${vid ? 1 : 0.01}" value="${x.volume}" aria-label="The computer's volume"></label>`}
-      ${vid && (x.audio.length > 1 || x.subs.length) ? `<div class="rc-picks">${x.audio.length > 1 ? pick("audio", x.audio, "Sound") : ""}${x.subs.length ? pick("subs", x.subs, "Subtitles") : ""}</div>` : ""}
-      <div class="btns">${vid ? `<button class="btn sm" data-rc="video" data-a="fullscreen">⛶ Full screen</button>` : ""}<button class="btn sm" data-rc="${k}" data-a="stop">■ Stop</button></div></section>`;
-  }
-  function paint(msg) {
-    if (!w) return;
-    const box = w.querySelector(".rc-body");
-    if (box.querySelector("input:active") || (box.contains(document.activeElement) && document.activeElement.tagName === "SELECT")) return;      // (never under a finger)
-    const html = msg ? `<p class="hint">${esc(msg)}</p>` : st.other ? `<p class="hint">The computer is on ${esc(st.other)}'s profile right now, so its player is theirs.</p>`
-      : (st.video ? block("video", st.video) : "") + (st.music ? block("music", st.music) : "")
-        || `<p class="hint">${st.app ? "Nothing's playing there. Open a film, an episode, an album or a book here and tap “Play on the computer”." : "Babel isn't open on the computer."}</p>`;
-    if (box._h !== html) { box._h = html; box.innerHTML = html; }
-  }
-  async function look() {
-    const n = ++asked;
-    try { const s = await api("GET", "/sync/remote"); if (n !== asked || !w || Date.now() < busy) return; st = s; paint(); }
-    catch (e) { if (n === asked && w) paint(e.offline ? "Your computer can't be reached. Is it on?" : e.message === "not found" ? "Babel on your computer needs its update first." : e.message); }
-  }
-  function open() {
-    if (w) return;
-    w = handyCard("rc", `<h3>🖥 On the computer</h3><div class="rc-body"><p class="hint">Asking your computer…</p></div><div class="ka-row"><button class="btn" data-x>Close</button></div>`);
-    w.onclosed = () => { w = null; st = null; clearInterval(timer); };
-    look(); timer = setInterval(() => { if (!document.hidden) look(); }, 2000);
-  }
-  async function send(body) {
-    busy = Date.now() + 700; asked++;
-    try { await api("POST", "/sync/remote", body); } catch (e) { busy = 0; toast(e.offline ? "Your computer can't be reached." : e.message === "not found" ? "Babel on your computer needs its update first." : e.message); return false; }
-    setTimeout(look, 750);
-    return true;
-  }
-  async function play(it) {
-    const ok = await send(it.kind === "music" ? { do: "songs", ids: [it.id] } : { do: "open", id: it.id });
-    if (!ok) return;
-    toast(`${isVideo(it) || it.kind === "music" ? "Playing" : "Opened"} on the computer`);
-    if (isVideo(it) || it.kind === "music") open();
-  }
-  const can = (it) => !!(S.conn.token && it && it.has_file);
-  const button = (it) => (can(it) ? `<button class="btn sm" data-rc-open="${it.id}">🖥 ${isVideo(it) || it.kind === "music" ? "Play" : "Open"} on the computer</button>` : "");
-  document.addEventListener("click", (e) => {
-    const t = e.target;
-    if (t.closest?.("[data-remote]")) return open();
-    const o = t.closest?.("[data-rc-open]"); if (o) { const it = S.items[o.dataset.rcOpen]; if (it) { o.disabled = true; play(it).finally(() => (o.disabled = false)); } return; }
-    const c = t.closest?.("button[data-rc]"); if (!c) return;
-    const k = c.dataset.rc, a = c.dataset.a, x = st && st[k];
-    if (x && (a === "pause" || a === "toggle")) { x.paused = !x.paused; paint(); }
-    if (x && a === "seek") { x.time = Math.max(0, x.time + Number(c.dataset.v)); paint(); }
-    send({ do: k, action: a, value: c.dataset.v == null ? undefined : Number(c.dataset.v) });
-  });
-  document.addEventListener("change", (e) => {
-    const c = e.target.closest?.("input[data-rc],select[data-rc]"); if (!c) return;
-    const v = c.tagName === "SELECT" ? c.value : Number(c.value), x = st && st[c.dataset.rc];
-    if (x && c.classList.contains("rc-seek")) x.time = v * (x.duration || 0);
-    c.blur(); send({ do: c.dataset.rc, action: c.dataset.a, value: v });
-  });
-  return { open, play, button, songs: (ids, shuffle) => send({ do: "songs", ids, shuffle }).then((ok) => { if (ok) { toast("Playing on the computer"); open(); } }) };
-})();
-
 /* ---------------------------------------------------------------- collections: which ones something is in, and new ones */
 window.Colls = (() => {
   // (what's in each comes whole with every sync: being put in one doesn't change the thing itself)
+  let queue = null, busy = false;
+  const ops = () => (queue ||= load("coll-ops.json", [])), kept = () => store("coll-ops.json", ops());
+  /* put things in a list, or take them out: at once here, and on the computer as soon as it can be reached */
+  function put(c, ids, remove) {
+    c = +c; ids = ids.filter((i) => S.items[i]);
+    for (const i of ids) { const it = S.items[i]; it.collections = (it.collections || []).filter((x) => +x !== c).concat(remove ? [] : [c]); }
+    ops().push({ c, items: ids, remove: !!remove }); kept(); saveLibrary(true); clearTimeout(put.t); put.t = setTimeout(flush, 600);
+  }
+  async function flush() {
+    if (busy || !ops().length || !S.conn.token) return;
+    busy = true;
+    try {
+      while (ops().length) {
+        const o = ops()[0]; let d = null;
+        try { d = await api("POST", `/sync/collections/${o.c}/items`, { items: o.items, remove: o.remove }); } catch (e) { if (e.offline) return; }      // (refused: that list is gone; the next sync shows it)
+        queue = ops().filter((x) => x !== o); kept(); if (d && !ops().length) { take(d); saveLibrary(true); }
+      }
+    } finally { busy = false; }
+  }
   function take(d) {
     if (d.collections) S.colls = d.collections;
     if (!d.in_collections) return;
     const at = {};
     for (const [c, ids] of Object.entries(d.in_collections)) for (const i of ids) (at[i] ||= []).push(Number(c));
+    for (const o of ops()) for (const i of o.items) at[i] = (at[i] || []).filter((c) => c !== o.c).concat(o.remove ? [] : [o.c]);      // (changed here, still on its way)
     for (const it of Object.values(S.items)) it.collections = at[it.id] || [];
     if (S.coll && S.coll !== "wish" && !S.colls.some((c) => String(c.id) === String(S.coll))) { S.coll = ""; saveState(); }
   }
-  const failed = (e) => toast(e.offline ? "Collections are kept on the computer, and it can't be reached right now." : e.message === "not found" ? "Babel on your computer needs its update first." : e.message);
+  const failed = (e) => toast(e.offline ? "New lists are made on the computer, and it can't be reached right now." : e.message === "not found" ? "Babel on your computer needs its update first." : e.message);
   async function send(path, body) { take(await api("POST", "/sync/collections" + path, body)); saveLibrary(true); }
   /* which things a choice is about: a volume of a series can bring the rest */
   function open(it) {
@@ -105,10 +54,10 @@ window.Colls = (() => {
     let whole = it.kind === "tv" && rest.length > 1, w = null;
     const ids = () => (whole ? rest.map((x) => x.id) : [it.id]), isIn = (c) => ids().every((i) => (S.items[i].collections || []).map(String).includes(String(c.id)));
     const paint = () => {
-      w.querySelector(".ka-card").innerHTML = `<h3>Collections</h3><p>${esc(it.title || "")}</p>
+      w.querySelector(".ka-card").innerHTML = `<h3>Your lists</h3><p>${esc(it.title || "")}</p>
         ${rest.length > 1 ? `<label class="check"><input type="checkbox" data-cl-whole ${whole ? "checked" : ""}> ${it.kind === "tv" ? "The whole show" : "The whole series"} (${rest.length})</label>` : ""}
-        <div class="cl-list">${S.colls.map((c) => `<div><label class="check"><input type="checkbox" data-cl="${c.id}" ${isIn(c) ? "checked" : ""}> <span>${esc(c.name)}</span></label><button class="btn sm" data-cl-more="${c.id}" aria-label="Rename or delete ${esc(c.name)}">⋯</button></div>`).join("") || `<p class="hint">No collections yet: make the first one.</p>`}</div>
-        <form class="cl-new"><input name="n" maxlength="80" placeholder="New collection" aria-label="New collection's name" autocomplete="off"><button class="btn">Add</button></form>
+        <div class="cl-list">${S.colls.map((c) => `<div><label class="check"><input type="checkbox" data-cl="${c.id}" ${isIn(c) ? "checked" : ""}> <span>${esc(c.name)}</span></label><button class="btn sm" data-cl-more="${c.id}" aria-label="Rename or delete ${esc(c.name)}">⋯</button></div>`).join("") || `<p class="hint">No lists of your own yet: make the first one.</p>`}</div>
+        <form class="cl-new"><input name="n" maxlength="80" placeholder="New list" aria-label="New list's name" autocomplete="off"><button class="btn">Add</button></form>
         <div class="ka-row"><button class="btn primary" data-x>Done</button></div>`;
     };
     w = handyCard("cl", ""); paint();
@@ -116,7 +65,7 @@ window.Colls = (() => {
     w.addEventListener("change", async (e) => {
       if (e.target.matches("[data-cl-whole]")) { whole = e.target.checked; return paint(); }
       const id = e.target.dataset.cl; if (!id) return;
-      try { await send(`/${id}/items`, { items: ids(), remove: !e.target.checked }); } catch (err) { failed(err); }
+      put(id, ids(), !e.target.checked);
       paint();
     });
     w.addEventListener("submit", async (e) => {
@@ -127,15 +76,15 @@ window.Colls = (() => {
     w.addEventListener("click", async (e) => {
       const m = e.target.closest("[data-cl-more]"); if (!m) return;
       const c = S.colls.find((x) => String(x.id) === m.dataset.clMore); if (!c) return;
-      const a = await askKeep(c.name, "What's in it stays in your library either way.", [["Rename", "name"], ["Delete the collection", "del", "danger"], ["Cancel", null]]);
+      const a = await askKeep(c.name, "What's in it stays in your library either way.", [["Rename", "name"], ["Delete the list", "del", "danger"], ["Cancel", null]]);
       if (!a) return;
-      const n = a === "name" ? await askText("Rename the collection", "Its new name", c.name) : ""; if (a === "name" && !n) return;
+      const n = a === "name" ? await askText("Rename the list", "Its new name", c.name) : ""; if (a === "name" && !n) return;
       try { await send("/" + c.id, a === "del" ? { delete: true } : { name: n }); } catch (err) { failed(err); }
       paint();
     });
   }
   document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-colls]"); if (b) { const it = S.items[b.dataset.colls]; if (it) open(it); } });
-  return { take, open, send, failed, button: (it) => (S.conn.token ? `<button class="btn sm" data-colls="${it.id}">🗂 Collections${(it.collections || []).length ? ` (${it.collections.length})` : ""}</button>` : "") };
+  return { take, open, send, failed, put, flush, button: (it) => (S.conn.token ? `<button class="btn sm" data-colls="${it.id}">🗂 Your lists${(it.collections || []).length ? ` (${it.collections.length})` : ""}</button>` : "") };
 })();
 
 /* ---------------------------------------------------------------- the sleep timer: music and audiobooks stop by themselves

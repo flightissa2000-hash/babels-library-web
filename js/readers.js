@@ -24,7 +24,8 @@ Object.assign(window.Reader, (() => {
     const tools = book ? [t("toc", "☰", "Contents"), t("mark", "🔖", "Bookmark this page"), t("pin", "📍", "Drop a pin"),
         t("notes", `✎<i id="rNoteN"></i>`, "Notes and highlights"), t("view", "Aa", "Layout"),
         (kind === "pdf" || kind === "epub") && it.audio_status === "ready" ? t("listen", "🎧", "Listen to the audiobook") : ""].join("")
-      : vid ? [t("prevEp", "⏮", "Previous episode"), t("toc", "☰", "Episodes"), t("nextEp", "⏭", "Next episode"), t("view", "CC", "Subtitles and audio")].join("") : "";
+      : vid ? [t("prevEp", "⏮", "Previous episode"), t("toc", "☰", "Episodes"), t("nextEp", "⏭", "Next episode"), t("view", "CC", "Subtitles and audio"),
+        window.Remote && Remote.can(it) ? t("pc", `<svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.500"/><path d="M12 16v4M8 20h8"/></svg>`, "Keep watching on the computer") : ""].join("") : "";
     el.innerHTML = `<div class="r-bar"><button class="r-back" data-r-close aria-label="Close">‹</button><h2>${esc(vid && it.kind === "tv" ? [it.series, `S${it.season || 1}E${it.episode ?? "?"}`].filter(Boolean).join(" · ") : it.title)}</h2>
         <span class="r-tools">${tools}</span><time class="r-clock"></time></div>
       <div class="r-stage" id="rStage"></div>
@@ -1449,6 +1450,18 @@ Object.assign(window.Reader, (() => {
     }
   }
 
+  /* the computer carries on with this video from here; it closes on the phone once the computer has taken it */
+  async function onComputer(b) {
+    const r = R, v = r && r.video; if (!v || !(v.duration > 0)) return;
+    const was = !v.paused, at = v.currentTime, d = v.duration;
+    v.pause(); clearTimeout(r.saveT); r.saveT = r.pending = null; b.disabled = true;
+    { const f = { last_location: at.toFixed(0), progress: Math.min(1, at / d) }; Object.assign(r.it, f); change(r.it.id, { ...f, opened_at: now() }); r.sent = now(); }      // (kept at once, even in the first seconds, when save() waits)
+    const ok = await Remote.hand(r.it, at, d);
+    if (R !== r) return;
+    b.disabled = false;
+    if (ok) close(); else if (was) v.play().catch(() => {});
+  }
+
   /* ---------------- video */
   function video() {
     const it = R.it;
@@ -1761,6 +1774,7 @@ Object.assign(window.Reader, (() => {
       if (k === "mark") return toggleMark();
       if (k === "listen") return listen();
       if (k === "sound" && R.video) { const it = R.it, at = R.video.currentTime || 0; R.video.pause(); close(); return void Listen.fromVideo(S.items[it.id] || it, at); }
+      if (k === "pc") return onComputer(rt);
       if (k === "ink") return toggleInk();
       if (k === "prevEp") return episode(-1);
       if (k === "nextEp") return episode(1);

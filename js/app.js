@@ -41,7 +41,7 @@ function saveState() {
   store("state.json", { conn: S.conn, since: S.since, lastSync: S.lastSync, theme: S.theme, themeChoice: S.themeChoice, autoGet: S.autoGet, downloads: S.downloads, xdl: S.xdl, autoskip: S.autoskip, trackPrefs: S.trackPrefs,
     readMode: S.readMode, search: S.search, nav: S.nav, eink: S.eink, einkSet: S.einkSet, jstyle: S.jstyle, tabsOff: S.tabsOff, nubY: S.nubY, blayout: S.blayout, bsecond: S.bsecond, bhome: S.bhome, dexMode: S.dexMode, dexScale: S.dexScale, bulletinPeriod: S.bulletinPeriod, noStream: S.noStream, press: S.press,
     area: S.area, kind: S.kind, libLayout: S.libLayout, groupBy: S.groupBy, groupByArea: S.groupByArea, sort: S.sort, coll: S.coll, readFont: S.readFont, readGap: S.readGap, readEq: S.readEq,
-    want: S.want, wifiOnly: S.wifiOnly, keep: S.keep, keepSkip: S.keepSkip, textSize: S.textSize, tabSet: S.tabSet, nextOrder: S.nextOrder, noFloat: S.noFloat, readFace: S.readFace, readLine: S.readLine, readMargin: S.readMargin, readBright: S.readBright });
+    want: S.want, wifiOnly: S.wifiOnly, keep: S.keep, keepSkip: S.keepSkip, textSize: S.textSize, tabSet: S.tabSet, nextOrder: S.nextOrder, listOrder: S.listOrder, noFloat: S.noFloat, readFace: S.readFace, readLine: S.readLine, readMargin: S.readMargin, readBright: S.readBright });
 }
 /* ---------------------------------------------------------------- profiles
    The computer keeps the profiles (everyone who uses the library): the phone is logged in as one of them and sees its
@@ -137,7 +137,7 @@ const Prof = {
       } catch (e) { return toast(e.offline ? "Switching profiles needs the computer (home Wi-Fi or “from anywhere”)" : e.message); }
       this.cur = id; store("sprofiles.json", { list: this.list, cur: id });
       if (A && A.setBookmarks) A.setBookmarks("[]");      // (the browser's bookmarks are the profile's: its own come with the sync)
-      renderBrowser.fetched = false;
+      renderBrowser.fetched = false; store("bc-journal.json", null); if (typeof News !== "undefined" && News.refin) News.refin(true);      // (the stories read are the profile's too)
       S.since = 0; Ann.switched(); loadUnwrapped(); W.sel = 0;
       await sync(true);
       paintProfile(); render();
@@ -280,6 +280,7 @@ window.Native = {
       setTimeout(() => sync(), 600); return true;
     }
     if (S.tab === "work" && Projects.back()) return true;
+    if (S.tab === "library" && Library.back()) return true;
     if (S.tab === "settings") { setTab(S.setFrom || "home"); return true; }       // (Settings opened from the face: back to where you were)
     if (S.tab !== "home") { setTab("home"); return true; }
     return false;
@@ -648,7 +649,7 @@ function sync(force) {
         Ann.made(r.made_anns);
         saveOps();
       }
-      await Jots.push();
+      await Jots.push(); await Colls.flush();
       const d = await api("GET", `/sync/pull?since=${since}${Jots.query()}`);
       await Online.flush();             // (wishes, saved stories and the News's place, made while the computer was off)
       try { await Ipt.afterSync(true); } catch (e) {}       // (shopping-list and seeding requests queued while it was asleep)
@@ -714,6 +715,7 @@ function merge(d, made = {}) {
     if (x.kind === "annotation") delete S.anns[x.ref_id];
   }
   if (window.Colls) Colls.take(d); else S.colls = d.collections || S.colls;
+  if (window.MyList) MyList.merge(d);
   for (const j of d.journal || []) S.journal[j.id] = j;
   if (d.remote !== undefined && d.remote !== S.conn.remote) { S.conn.remote = d.remote || S.conn.remote; pushConn(); }
   if (d.pc) S.conn.pc = d.pc;
@@ -1109,6 +1111,7 @@ function setTab(t) {
   if (t !== "browser" && A && A.browserHide) { A.browserHide(); document.documentElement.classList.remove("bw-on"); }      // (the browser's page waits, out of sight)
   if (t !== "mail" && A && A.widgetsHide) A.widgetsHide();       // (the Mail tab's widgets are put out of sight)
   if (window.Find) Find.close(true);
+  if (window.Remote) Remote.close();
   if (t !== "browser") streamIt.from = null;
   if (S.tab === "browser" && t !== "browser" && window.Stories) Stories.forget();
   if (t === "settings" && S.tab !== "settings") S.setFrom = S.tab;
@@ -1168,7 +1171,7 @@ function browserRect() {
 function placeBrowser() {
   if (S.tab === "mail" && window.MailTab) return MailTab.place();      // (the Mail tab's browser sits in the same room)
   if (WEB || !A || !A.browserShow || !window.BrowserTab) return;
-  const on = S.tab === "browser" && BrowserTab.onPage() && !document.body.classList.contains("nav-open") && !(window.Pull && Pull.covers()) && !Reader.open && !(window.Find && Find.on);
+  const on = S.tab === "browser" && BrowserTab.onPage() && !document.body.classList.contains("nav-open") && !(window.Pull && Pull.covers()) && !Reader.open && !(window.Find && Find.on) && !(window.Remote && Remote.on);
   document.documentElement.classList.toggle("bw-on", on);       // (the app behind the page rests: smoother video)
   if (on) A.browserShow(JSON.stringify(BrowserTab.rect())); else A.browserHide();
 }
@@ -1591,8 +1594,8 @@ const LIB = {
   groups: {
     music: [["auto", "Albums"], ["genre", "Genre"], ["author", "Artist"], ["year", "Year"]],
     video: [["auto", "Genre"], ["series", "Film series"], ["year", "Year"], ["none", "No grouping"]],
-    articles: [["subject", "Subject"], ["journal", "Journal"], ["year", "Year"], ["author", "Author"], ["tag", "Tag"], ["collection", "Collection"]],
-    books: [["subject", "Subject"], ["year", "Year"], ["fiction", "Fiction or non-fiction"], ["author", "Author"], ["tag", "Tag"], ["collection", "Collection"]],
+    articles: [["subject", "Subject"], ["journal", "Journal"], ["year", "Year"], ["author", "Author"], ["tag", "Tag"], ["collection", "Your lists"]],
+    books: [["subject", "Subject"], ["year", "Year"], ["fiction", "Fiction or non-fiction"], ["author", "Author"], ["tag", "Tag"], ["collection", "Your lists"]],
   },
   sorts: [["added", "Recently added"], ["opened", "Recently read"], ["title", "Title"], ["author", "Author"], ["year-desc", "Newest first"], ["year-asc", "Oldest first"], ["notes", "Most annotated"]],
   // the computer's subject order (its library classification)
@@ -1604,7 +1607,7 @@ const lastName = (n) => { n = (n || "").trim(); if (n.includes(",")) return n.sp
 const isNewsStory = (it) => it.kind === "article" && (it.source === "web" || (it.source !== "paper" && !it.doi && /news|times|post|guardian|bbc|npr|reuters|apnews|propublica|tribune|herald|gazette|journal\.com|magazine|patch\.com|phys\.org|sciencedaily/i.test((it.url || "") + " " + (it.journal || ""))));
 const kindMatches = (it, k) => k === "manga" ? it.kind === "graphic" && it.format === "manga" : k === "comic" ? it.kind === "graphic" && it.format !== "manga"
   : k === "paper" ? it.kind === "article" && !isNewsStory(it) : k === "news" ? isNewsStory(it) : it.kind === k;
-const collName = (id) => { const c = (S.colls || []).find((x) => String(x.id) === String(id)); return c ? c.name : "Collection"; };
+const collName = (id) => { const c = (S.colls || []).find((x) => String(x.id) === String(id)); return c ? c.name : "A list"; };
 function libGroupKeys(it, by) {
   switch (by) {
     case "auto": return S.area === "music" ? [it.album || "Singles"] : [it.genre || "Unknown genre"];
@@ -1616,7 +1619,7 @@ function libGroupKeys(it, by) {
     case "year": return [String(it.year || "Undated")];
     case "author": { const a = (it.authors || [])[0] || it.album_artist; return [a ? lastName(a) + (a.includes(",") ? "" : ", " + a.split(/\s+/).slice(0, -1).join(" ")).replace(/, $/, "") : "Unknown author"]; }
     case "tag": return (it.tags && it.tags.length) ? it.tags : ["Untagged"];
-    case "collection": return (it.collections || []).length ? it.collections.map(collName) : ["Not in a collection"];
+    case "collection": return (it.collections || []).length ? it.collections.map(collName) : ["Not in one of your lists"];
     default: return ["Everything"];
   }
 }

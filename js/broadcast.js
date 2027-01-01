@@ -43,13 +43,22 @@ const BroadcastTab = (() => {
   const newIn = (k) => (B.data?.sources || []).filter((s) => s.tab === k).reduce((n, s) => n + news(s).length, 0);
   function opened(s) { const n = news(s); if (n.length) { fresh[s.id] = new Set([...(fresh[s.id] || []), ...n.map((t) => t.key)]); } if (seen) { seen[s.id] = ids(s); keepSeen(); } }
 
-  let keptText = "";
+  let keptText = "", whose = null;
+  /* Each profile has a desk of its own: after a switch nothing of the last one's is shown, from memory or from the kept copy */
+  function own() {
+    const me = String(Prof.cur); if (whose === me) return;
+    if (whose !== null) { B.data = null; keptText = ""; B.at = 0; B.found = B.editing = B.more = null; B.adding = false; }
+    whose = me;
+    try { const k = localStorage.getItem(KEPT), by = localStorage.getItem(KEPT + "-who"); if (k && by && by !== me) localStorage.removeItem(KEPT); } catch (e) {}
+  }
   async function load() {           // true when the computer's answer changed what's on screen
+    own(); const me = whose;
     try {
       const d = await api("GET", "/sync/broadcast"), txt = JSON.stringify(d);
+      if (String(Prof.cur) !== me) return false;          // (switched while it was on its way: that was the other one's)
       B.offline = false;
       if (txt === keptText && B.data) return false;
-      B.data = d; keptText = txt; mark(); try { localStorage.setItem(KEPT, txt); } catch (e) {}
+      B.data = d; keptText = txt; mark(); try { localStorage.setItem(KEPT, txt); localStorage.setItem(KEPT + "-who", me); } catch (e) {}
       return true;
     } catch (e) {
       if (!B.data) { try { B.data = JSON.parse(localStorage.getItem(KEPT) || "null"); } catch (x) {} }
@@ -146,6 +155,7 @@ const BroadcastTab = (() => {
     if (B.tab === "anime") { clearTimeout(B.timer); return AnimeTab.render(v, head, flip); }    // the Anime tab: anime.js
     const fill = (html) => { if (id === B.seq && S.tab === "broadcast") keepPaint(v, head(flip) + html); };
     const later = () => { B.at = Date.now(); load().then((ch) => { if (ch && S.tab === "broadcast" && B.tab !== "anime" && !B.adding && !B.editing && $("#sheet").hidden) render(v); }).catch(() => {}); };
+    own();
     if (!B.data) {                  // the last desk at once (kept on the phone), then the computer's answer
       try { const k = localStorage.getItem(KEPT); if (k) { B.data = JSON.parse(k); keptText = k; mark(); } } catch (e) {}
       if (B.data) later();
@@ -300,7 +310,7 @@ const BroadcastTab = (() => {
     if (u) look(u);
   });
   // after a sync (at most every ten minutes): what's new, for the Newsstand's dot
-  setTimeout(() => { if (!B.data) try { const k = localStorage.getItem(KEPT); if (k) { B.data = JSON.parse(k); keptText = k; mark(); } } catch (e) {} }, 0);
+  setTimeout(() => { own(); if (!B.data) try { const k = localStorage.getItem(KEPT); if (k) { B.data = JSON.parse(k); keptText = k; mark(); } } catch (e) {} }, 0);
   /* for the Browser's Finished: the story a page is, and its ✓ here */
   const each = (fn) => { for (const s of B.data?.sources || []) for (const t of s.things) if (!t.item_id && fn(t)) return t; return null; };
   const byLink = (n) => { const t = each((x) => x.link && Stories.norm(x.link) === n); return t ? storyOf(t) : null; };
